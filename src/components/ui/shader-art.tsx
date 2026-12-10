@@ -5,6 +5,8 @@ export type ShaderArtProps = {
   speed?: number;
   /** Strength of the accent glow, from 0 to 1. */
   intensity?: number;
+  /** A soft accent wash that is always on screen, from 0 to 1, so the glow never fades out entirely. */
+  ambient?: number;
   /** Size of the shapes: 2 makes them twice as large (0.25 to 4). */
   scale?: number;
   /** The field leans softly towards the pointer. */
@@ -23,16 +25,17 @@ type Live = Colors & Omit<ShaderArtProps, "children" | "className" | "colors">;
 type Gl = WebGLRenderingContext;
 type Env = { canvas: HTMLCanvasElement; gl: Gl; lost: (on: boolean) => void };
 type Scene = NonNullable<ReturnType<typeof buildScene>>;
-const RANGE = { intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] }; // min, max, default
+const RANGE = { ambient: [0, 1, 0], intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] }; // min, max, default
 /** DPR cap, pixel budget, pull easing (per s), first second of flow, longest frame step (s). */
 const LIMITS = { dpr: 1, ease: 3, frame: 30, pixels: 260_000, start: 80, step: 0.1 };
-const UNIFORMS = ["view", "field", "base", "accent", "ink"];
+const UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient"];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
 /** Gradient noise (fbm) warped through itself twice: slow smoke whose crests glow with the accent. */
 const FRAGMENT = `precision highp float;
 uniform vec3 base, accent, ink;
 uniform vec4 view, field; // view: size, pointer; field: time, scale, intensity, pull
+uniform float ambient; // steady wash, so some glow is always in view
 vec2 hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
@@ -59,12 +62,19 @@ void main() {
   float v = clamp(0.5 + 1.8 * fbm(p + 2.4 * r), 0.0, 1.0), lift = v + 0.9 * (length(r) - 0.15);
   float light = smoothstep(0.35, 0.7, dot(base, vec3(0.2126, 0.7152, 0.0722)));
   vec3 shade = mix(base * 0.7, mix(base, ink, 0.08), light);
-  vec3 color = mix(shade, mix(base, accent, mix(0.12, 0.08, light)), smoothstep(0.2, 0.8, v));
+  // The smoke tint follows the intensity, so a low setting calms the whole field and not only its crests
+  vec3 color = mix(shade, mix(base, accent, mix(0.12, 0.08, light) * min(1.0, field.z * 5.0)), smoothstep(0.2, 0.8, v));
   float halo = pow(smoothstep(0.3, 1.0, lift), 2.0), core = pow(smoothstep(0.7, 1.05, lift), 2.0);
   float glow = (halo + core) * 0.75 * mix(1.0, 0.7, light) + near * 0.3;
-  color = mix(color, accent, clamp(glow * field.z, 0.0, 1.0));
-  float sheen = exp(-abs(q.x - q.y) * 18.0) * smoothstep(0.3, 0.8, v) * mix(0.1, 0.05, light);
-  color = mix(color, ink, core * core * mix(0.4, 0.0, light) * field.z + sheen);
+  // Two broad, slowly drifting pools that never leave the frame: the floor under the moving glow
+  vec2 a = uv - vec2(0.45 * sin(t * 0.9), 0.22 + 0.16 * cos(t * 0.7));
+  vec2 b = uv + vec2(0.5 * cos(t * 0.6), 0.3 + 0.12 * sin(t * 0.8));
+  float wash = exp(-dot(a, a) * 1.6) + 0.7 * exp(-dot(b, b) * 2.2);
+  color = mix(color, accent, clamp(glow * field.z + wash * ambient, 0.0, 1.0));
+  // The sheen fades with the intensity and leans to the accent, so a calm field stays green and never turns grey
+  float sheen = exp(-abs(q.x - q.y) * 18.0) * smoothstep(0.3, 0.8, v) * mix(0.1, 0.05, light) * min(1.0, field.z * 2.5);
+  color = mix(color, mix(ink, accent, 0.75), sheen);
+  color = mix(color, ink, core * core * mix(0.4, 0.0, light) * field.z);
   color = mix(color, shade, smoothstep(0.35, 1.25, length(uv)) * 0.5);
   gl_FragColor = vec4(color + hash(gl_FragCoord.xy + fract(field.x) * 61.0).x / 170.0, 1.0);
 }`;
@@ -289,6 +299,7 @@ class Field {
     gl.viewport(0, 0, width, height);
     gl.uniform4fv(scene.at.view ?? null, [width, height, pointer.x, pointer.y]);
     gl.uniform4fv(scene.at.field ?? null, [this.time, ...looks, pull]);
+    gl.uniform1f(scene.at.ambient ?? null, within(live, "ambient"));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
@@ -297,6 +308,7 @@ class Field {
 export function ShaderArt({
   speed,
   intensity,
+  ambient,
   scale,
   interactive = true,
   paused = false,
@@ -323,9 +335,9 @@ export function ShaderArt({
   }, []);
 
   useEffect(() => {
-    const live = { accent, base, ink, intensity, interactive, paused };
+    const live = { accent, ambient, base, ink, intensity, interactive, paused };
     fieldRef.current?.update({ ...live, scale, speed });
-  }, [accent, base, ink, intensity, interactive, paused, scale, speed]);
+  }, [accent, ambient, base, ink, intensity, interactive, paused, scale, speed]);
 
   const cssGlow = `radial-gradient(120% 90% at 20% 0%, color-mix(in oklab, ${accent} 30%, transparent), transparent 70%)`;
   const backgroundImage = fallback ? cssGlow : "none";

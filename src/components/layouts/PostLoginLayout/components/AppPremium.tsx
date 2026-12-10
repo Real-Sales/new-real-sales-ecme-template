@@ -356,7 +356,9 @@ const AppPremium = () => {
                         ? { base: '#FFFFFF', accent: '#0CAF60', ink: '#111827' }
                         : { base: '#050505', accent: '#0CAF60', ink: '#F5F5F5' }
                 }
-                intensity={isLight ? 0.85 : 0.37}
+                // Calmer glow, with a steady wash so some green is always in view
+                intensity={isLight ? 0.4 : 0.16}
+                ambient={isLight ? 0.045 : 0.05}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}

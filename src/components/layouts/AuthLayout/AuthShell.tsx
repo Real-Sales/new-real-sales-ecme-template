@@ -59,8 +59,9 @@ export function AuthPage({ children, className = '' }: { children: ReactNode; cl
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
-                // Landing backdrop strength plus 5 points
-                intensity={t.isLight ? 0.5 : 0.37}
+                // Same strength as the signed-in app
+                intensity={t.isLight ? 0.25 : 0.16}
+                ambient={t.isLight ? 0.045 : 0.05}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}
