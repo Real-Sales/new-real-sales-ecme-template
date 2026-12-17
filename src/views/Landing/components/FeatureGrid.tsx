@@ -12,7 +12,7 @@ import {
 } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
 import type { LandingTheme } from '../landingTheme'
-import { SectionBadge, SectionHeading, SectionDesc, ParallaxReveal } from './landingUi'
+import { SectionBadge, SectionHeading, SectionDesc, ParallaxLayer, ParallaxReveal } from './landingUi'
 
 // Voice waveform: thin bars whose resting heights follow a speech-like envelope
 const WAVE_BARS = Array.from({ length: 44 }, (_, i) => {
@@ -81,7 +81,8 @@ const BentoCard = ({
                     className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                     style={{ boxShadow: `inset 0 0 0 1px ${t.accent}66` }}
                 />
-                <div className="relative h-full">{children}</div>
+                {/* Content lags slightly behind the glass pane as the card drifts */}
+                <ParallaxLayer className="relative h-full">{children}</ParallaxLayer>
             </div>
         </ParallaxReveal>
     )

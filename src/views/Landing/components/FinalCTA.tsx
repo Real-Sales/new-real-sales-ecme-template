@@ -18,6 +18,7 @@ import {
     SECTION_REVEAL,
     getDescDelay,
     useSmoothParallax,
+    ParallaxBlock,
 } from './landingUi'
 
 const FinalCTA = () => {
@@ -154,7 +155,7 @@ const FinalCTA = () => {
                             delay={getDescDelay(1.8)}
                         />
 
-                        <div className="flex flex-col sm:flex-row gap-3 justify-center pointer-events-auto">
+                        <ParallaxBlock exact distance={16} className="flex flex-col sm:flex-row gap-3 justify-center pointer-events-auto">
                             <ClickSpark className="!h-auto !w-auto" sparkColor={t.accent} sparkCount={10} sparkRadius={22}>
                             <StarBorder
                                 onClick={handleStart}
@@ -190,7 +191,7 @@ const FinalCTA = () => {
                                 <GlassLayers liquid light={t.isLight} />
                                 Talk to the team
                             </motion.a>
-                        </div>
+                        </ParallaxBlock>
 
                         <p className="mt-6 text-xs" style={{ color: t.textDim }}>
                             Free plan available - no credit card needed

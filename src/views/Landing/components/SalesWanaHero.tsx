@@ -1,5 +1,6 @@
 import { motion, AnimatePresence, useInView, useReducedMotion } from 'framer-motion'
 import { GlassLayers } from '@/components/ui/liquid-glass'
+import { ParallaxBlock } from './landingUi'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TbArrowRight } from 'react-icons/tb'
@@ -320,6 +321,8 @@ const SalesWanaHero = () => {
                     </AnimatePresence>
                 </motion.div>
 
+                {/* The buttons drift a little on their own as the page scrolls */}
+                <ParallaxBlock exact distance={22}>
                 <motion.div
                     initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -362,6 +365,7 @@ const SalesWanaHero = () => {
                         See How It Works
                     </motion.button>
                 </motion.div>
+                </ParallaxBlock>
 
                 <motion.p
                     initial={shouldReduceMotion ? false : { opacity: 0 }}

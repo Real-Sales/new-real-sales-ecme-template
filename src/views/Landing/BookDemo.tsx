@@ -4,6 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { TbCheck, TbCalendar, TbClock, TbArrowRight, TbUsers, TbMail, TbBuilding } from 'react-icons/tb'
 import { LandingThemeProvider, useLandingTheme } from './LandingThemeProvider'
 import NavigationBar from './components/NavigationBar'
+import ShaderArt from '@/components/ui/shader-art'
+import { GlassLayers } from '@/components/ui/liquid-glass'
+import { GLASS_SHADOW, glassCard, glassEdge } from './landingTheme'
 import Seo from '@/components/shared/Seo'
 import { seoPages } from '@/configs/seo.config'
 import useDarkMode from '@/utils/hooks/useDarkMode'
@@ -89,21 +92,20 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
 
     return (
         <div
-            className="min-h-screen w-full relative overflow-x-clip flex flex-col transition-colors duration-300"
+            className="min-h-screen w-full relative isolate overflow-x-clip flex flex-col transition-colors duration-300"
             style={{ backgroundColor: t.bg, color: t.text, fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}
         >
             <Seo {...seoPages.bookDemo} />
-            {/* Subtle background glow */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                <div
-                    className="absolute"
-                    style={{ width: 800, height: 600, borderRadius: '50%', background: 'radial-gradient(ellipse, rgba(12,175,96,0.045) 0%, transparent 70%)', top: -200, left: '50%', transform: 'translateX(-50%)', filter: 'blur(60px)' }}
-                />
-                <div
-                    className="absolute inset-0 opacity-[0.018]"
-                    style={{ backgroundImage: `radial-gradient(${t.isLight ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.7)'} 1px, transparent 1px)`, backgroundSize: '40px 40px' }}
-                />
-            </div>
+            {/* Living backdrop, as on the landing page */}
+            <ShaderArt
+                className="pointer-events-none fixed inset-0 -z-10"
+                colors={{ base: t.bg, accent: t.accent, ink: t.text }}
+                intensity={t.isLight ? 0.23 : 0.15}
+                ambient={t.isLight ? 0.04 : 0.045}
+                speed={0.6}
+                scale={1.4}
+                interactive={false}
+            />
 
             {/* ── Nav ── */}
             <NavigationBar mode={mode} toggleMode={toggleMode} />
@@ -131,9 +133,10 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
                                     >
                                         {/* Badge */}
                                         <div
-                                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold tracking-widest uppercase mb-6"
-                                            style={{ background: 'rgba(12,175,96,0.09)', border: '1px solid rgba(12,175,96,0.22)', color: '#0CAF60' }}
+                                            className="relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold tracking-widest uppercase mb-6"
+                                            style={{ border: '1px solid rgba(12,175,96,0.22)', color: '#0CAF60', isolation: 'isolate' }}
                                         >
+                                            <GlassLayers liquid light={t.isLight} tint="rgba(12,175,96,0.09)" />
                                             <motion.span
                                                 className="w-1.5 h-1.5 rounded-full"
                                                 style={{ background: '#0CAF60' }}
@@ -216,15 +219,13 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
                                 >
                                     <form
                                         onSubmit={handleSubmit}
-                                        className="rounded-3xl p-5 sm:p-7 md:p-9 lg:p-10 w-full"
+                                        className="relative rounded-3xl p-5 sm:p-7 md:p-9 lg:p-10 w-full"
                                         style={{
-                                            backgroundColor: t.isLight ? '#fff' : t.bgElevated,
-                                            border: `1px solid ${t.border}`,
-                                            boxShadow: t.isLight
-                                                ? '0 4px 40px rgba(0,0,0,0.07)'
-                                                : '0 4px 40px rgba(0,0,0,0.4)',
+                                            ...glassCard(t),
+                                            boxShadow: glassEdge(t, GLASS_SHADOW),
                                         }}
                                     >
+                                        <GlassLayers liquid light={t.isLight} />
                                         {/* ── Basic info ── */}
                                         <p className="text-xs font-semibold uppercase tracking-widest mb-5" style={{ color: t.textFaint }}>Your info</p>
                                         <div className="grid sm:grid-cols-2 gap-4 mb-4">
@@ -462,12 +463,13 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
                                 initial={{ opacity: 0, y: 12 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: 0.45, duration: 0.5 }}
-                                className="rounded-2xl p-6 mb-8 text-left"
+                                className="relative rounded-2xl p-6 mb-8 text-left"
                                 style={{
-                                    background: t.isLight ? t.bgCard : t.bgElevated,
-                                    border: `1px solid ${t.border}`,
+                                    ...glassCard(t),
+                                    boxShadow: glassEdge(t, GLASS_SHADOW),
                                 }}
                             >
+                                <GlassLayers liquid light={t.isLight} />
                                 {[
                                     ['Name', name],
                                     ['Company', company],
@@ -492,13 +494,14 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
                                 onClick={() => navigate('/')}
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold"
+                                className="relative inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold"
                                 style={{
-                                    background: 'rgba(12,175,96,0.1)',
                                     border: '1px solid rgba(12,175,96,0.25)',
                                     color: '#0CAF60',
+                                    isolation: 'isolate',
                                 }}
                             >
+                                <GlassLayers liquid light={t.isLight} tint="rgba(12,175,96,0.1)" />
                                 Back to home
                                 <TbArrowRight size={15} />
                             </motion.button>

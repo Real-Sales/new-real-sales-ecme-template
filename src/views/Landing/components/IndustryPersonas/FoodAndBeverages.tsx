@@ -15,6 +15,9 @@ import useDarkMode from '@/utils/hooks/useDarkMode'
 import { MODE_DARK, MODE_LIGHT } from '@/constants/theme.constant'
 import { LandingThemeProvider } from '../../LandingThemeProvider'
 import NavigationBar from '../NavigationBar'
+import ShaderArt from '@/components/ui/shader-art'
+import { GlassLayers, LIQUID_GLASS_SHADOW } from '@/components/ui/liquid-glass'
+import { getLandingTheme, glassHairline } from '../../landingTheme'
 import Seo from '@/components/shared/Seo'
 import { seoPages } from '@/configs/seo.config'
 
@@ -336,13 +339,7 @@ const PersonaCard: FC<CardProps> = ({ persona, isActive, isPlaying, audioProgres
             <div
                 className="relative overflow-hidden rounded-3xl"
                 style={{
-                    background: isActive
-                        ? isLight
-                            ? 'linear-gradient(160deg, rgba(12,175,96,0.07) 0%, #ffffff 55%, rgba(12,175,96,0.03) 100%)'
-                            : 'linear-gradient(160deg, rgba(12,175,96,0.1) 0%, rgba(8,8,8,0.97) 55%, rgba(12,175,96,0.05) 100%)'
-                        : isLight
-                            ? '#ffffff'
-                            : 'linear-gradient(160deg, rgba(22,22,22,0.97) 0%, rgba(10,10,10,0.98) 100%)',
+                    isolation: 'isolate',
                     border: isActive
                         ? '1px solid rgba(12,175,96,0.35)'
                         : hovered
@@ -352,11 +349,14 @@ const PersonaCard: FC<CardProps> = ({ persona, isActive, isPlaying, audioProgres
                         ? `0 0 60px rgba(12,175,96,0.12), 0 20px 50px ${isLight ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0.7)'}, inset 0 1px 0 rgba(12,175,96,0.1)`
                         : hovered
                         ? `0 12px 40px ${isLight ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.6)'}`
-                        : `0 4px 20px ${isLight ? 'rgba(0,0,0,0.06)' : 'rgba(0,0,0,0.5)'}`,
-                    transition: 'border 0.3s, box-shadow 0.4s, background 0.4s',
+                        : isLight
+                        ? '0 4px 20px rgba(0,0,0,0.06)'
+                        : LIQUID_GLASS_SHADOW,
+                    transition: 'border 0.3s, box-shadow 0.4s',
                 }}
                 onMouseMove={handleMouseMove}
             >
+                <GlassLayers liquid light={isLight} tint={isActive ? 'rgba(12,175,96,0.07)' : undefined} />
                 {/* Mouse-tracking spotlight */}
                 <div
                     ref={spotRef}
@@ -539,7 +539,7 @@ const SkeletonCard: FC<{ delay?: number; isLight?: boolean }> = ({ delay = 0, is
         animate={{ opacity: 1 }}
         transition={{ delay }}
         className="flex-shrink-0 rounded-3xl overflow-hidden"
-        style={{ width: 300, background: isLight ? '#f3f4f6' : 'rgba(13,13,13,0.95)', border: `1px solid ${isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)'}` }}
+        style={{ width: 300, background: isLight ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.03)', border: `1px solid ${glassHairline({ isLight })}` }}
     >
         <div className="p-6">
             <div className="flex flex-col items-center mb-5">
@@ -579,14 +579,15 @@ const TrackNav: FC<{ total: number; active: number; onDotClick: (i: number) => v
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
 
-const HeroBadge: FC = () => (
+const HeroBadge: FC<{ isLight: boolean }> = ({ isLight }) => (
     <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.55, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full mb-8 text-[11px] font-semibold tracking-widest uppercase"
-        style={{ background: 'rgba(12,175,96,0.09)', border: '1px solid rgba(12,175,96,0.22)', color: '#0CAF60' }}
+        className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full mb-8 text-[11px] font-semibold tracking-widest uppercase"
+        style={{ border: '1px solid rgba(12,175,96,0.22)', color: '#0CAF60', isolation: 'isolate' }}
     >
+        <GlassLayers liquid light={isLight} tint="rgba(12,175,96,0.09)" />
         <motion.span
             className="w-1.5 h-1.5 rounded-full"
             style={{ background: '#0CAF60', boxShadow: '0 0 6px #0CAF60' }}
@@ -603,6 +604,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
     const [isDark, setMode] = useDarkMode()
     const isLight = !isDark
     const mode = isDark ? MODE_DARK : MODE_LIGHT
+    const t = getLandingTheme(mode)
     const toggleMode = () =>
         setMode(mode === MODE_LIGHT ? MODE_DARK : MODE_LIGHT)
     const heroRef = useRef<HTMLDivElement>(null)
@@ -744,39 +746,25 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
       <LandingThemeProvider mode={mode}>
         <Seo {...seoPages.foodAndBeverages} />
         <div
-            className={`relative z-0 flex-1 w-full min-w-full min-h-screen min-h-[100dvh] overflow-x-clip ${isLight ? 'bg-white' : 'bg-[#050505]'}`}
+            className={`relative isolate flex-1 w-full min-w-full min-h-screen min-h-[100dvh] overflow-x-clip ${isLight ? 'bg-white' : 'bg-[#050505]'}`}
             style={{
                 color: isLight ? '#111827' : '#F5F5F5',
                 fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
             }}
         >
-            {/* Full-bleed page backdrop (covers body gray on wide screens) */}
-            <div
-                className="fixed inset-0 -z-10 pointer-events-none"
-                style={{ background: isLight ? '#ffffff' : '#050505' }}
+            {/* Living backdrop, as on the landing page (fixed, so it also covers the body grey on wide screens) */}
+            <ShaderArt
+                className="pointer-events-none fixed inset-0 -z-10"
+                colors={{ base: t.bg, accent: t.accent, ink: t.text }}
+                intensity={t.isLight ? 0.23 : 0.15}
+                ambient={t.isLight ? 0.04 : 0.045}
+                speed={0.6}
+                scale={1.4}
+                interactive={false}
             />
 
-            {/* ── Background layer ── */}
             <div className="absolute inset-0 pointer-events-none overflow-hidden">
                 <AmbientParticles isLight={isLight} />
-                {/* Large ambient glow top */}
-                <motion.div
-                    className="absolute"
-                    animate={{ scale: [1, 1.06, 1], opacity: [0.5, 0.8, 0.5] }}
-                    transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-                    style={{ width: 900, height: 600, borderRadius: '50%', background: 'radial-gradient(ellipse, rgba(12,175,96,0.055) 0%, transparent 70%)', top: -200, left: '50%', transform: 'translateX(-50%)', filter: 'blur(50px)' }}
-                />
-                {/* Bottom right glow (hidden in light mode to keep CTA area flat white) */}
-                {!isLight && (
-                    <motion.div
-                        className="absolute"
-                        animate={{ scale: [1, 1.08, 1], opacity: [0.3, 0.6, 0.3] }}
-                        transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut', delay: 3 }}
-                        style={{ width: 500, height: 500, borderRadius: '50%', background: 'radial-gradient(circle, rgba(12,175,96,0.04) 0%, transparent 70%)', bottom: '5%', right: '-80px', filter: 'blur(60px)' }}
-                    />
-                )}
-                {/* Subtle dot grid */}
-                <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: `radial-gradient(${isLight ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.8)'} 1px, transparent 1px)`, backgroundSize: '44px 44px' }} />
             </div>
 
             {/* ── Nav bar ── */}
@@ -784,7 +772,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
 
             {/* ── Hero ── */}
             <section ref={heroRef} className="relative z-10 px-6 pt-28 md:pt-32 pb-16 max-w-4xl mx-auto text-center">
-                <HeroBadge />
+                <HeroBadge isLight={isLight} />
                 <h1
                     ref={titleRef}
                     className="font-bold leading-[1.04] tracking-[-0.03em] mb-6"
@@ -842,7 +830,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
                         className="relative z-10 max-w-2xl mx-auto px-6 mb-8"
                     >
                         <motion.div
-                            className="flex items-center gap-4 px-5 py-3 rounded-2xl overflow-hidden relative"
+                            className="flex items-center gap-4 px-5 py-3 rounded-2xl overflow-hidden relative isolate"
                             animate={{
                                 borderColor: isPlaying ? 'rgba(12,175,96,0.35)' : 'rgba(12,175,96,0.14)',
                                 background: isPlaying ? 'rgba(12,175,96,0.08)' : 'rgba(12,175,96,0.05)',
@@ -850,6 +838,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
                             transition={{ duration: 0.4 }}
                             style={{ border: '1px solid rgba(12,175,96,0.14)' }}
                         >
+                            <GlassLayers liquid light={isLight} tint="transparent" />
                             {/* Travelling glow when playing */}
                             {isPlaying && (
                                 <motion.div
@@ -926,10 +915,8 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
             </AnimatePresence>
 
             {/* ── Persona carousel ── */}
-            <section className="relative z-10 pb-8" style={{ background: isLight ? '#ffffff' : '#050505' }}>
-                {/* Edge fades */}
-                <div className="absolute left-0 top-0 bottom-0 w-20 z-10 pointer-events-none" style={{ background: `linear-gradient(90deg, ${isLight ? '#ffffff' : '#050505'}, transparent)` }} />
-                <div className="absolute right-0 top-0 bottom-0 w-20 z-10 pointer-events-none" style={{ background: `linear-gradient(270deg, ${isLight ? '#ffffff' : '#050505'}, transparent)` }} />
+            {/* No solid band or edge fades: the backdrop shows through, and the cards' glass needs to see it */}
+            <section className="relative z-10 pb-8">
 
                 <div
                     ref={scrollRef}
@@ -939,8 +926,13 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
                         msOverflowStyle: 'none',
                         paddingLeft: 'max(40px, calc((100vw - 1380px) / 2 + 40px))',
                         paddingRight: 'max(40px, calc((100vw - 1380px) / 2 + 40px))',
+                        // Snap inside the side padding, so the first card does not sit against the screen edge
+                        scrollPaddingLeft: 'max(40px, calc((100vw - 1380px) / 2 + 40px))',
+                        scrollPaddingRight: 'max(40px, calc((100vw - 1380px) / 2 + 40px))',
                         paddingTop: 24,
-                        paddingBottom: 24,
+                        // Room for the cards' shadows (a horizontal scroller clips vertically too)
+                        paddingBottom: 72,
+                        marginBottom: -48,
                         scrollSnapType: 'x mandatory',
                     }}
                 >
@@ -996,19 +988,18 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
             >
                 <div className="max-w-2xl mx-auto px-6">
                 <div
-                    className="rounded-3xl p-10 md:p-14"
+                    className="relative rounded-3xl p-10 md:p-14"
                     style={{
-                        background: isLight
-                            ? '#ffffff'
-                            : 'linear-gradient(140deg, rgba(12,175,96,0.09) 0%, rgba(8,8,8,0.98) 60%)',
+                        isolation: 'isolate',
                         border: isLight
                             ? '1px solid rgba(0,0,0,0.08)'
                             : '1px solid rgba(12,175,96,0.18)',
                         boxShadow: isLight
                             ? '0 4px 24px rgba(0,0,0,0.06)'
-                            : '0 0 80px rgba(12,175,96,0.06), 0 40px 100px rgba(0,0,0,0.6)',
+                            : `0 0 80px rgba(12,175,96,0.06), ${LIQUID_GLASS_SHADOW}`,
                     }}
                 >
+                    <GlassLayers liquid light={isLight} tint={isLight ? undefined : 'rgba(12,175,96,0.05)'} />
                     <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-6" style={{ background: 'rgba(12,175,96,0.1)', border: '1px solid rgba(12,175,96,0.2)' }}>
                         <div style={{ width: 0, height: 0, borderTop: '7px solid transparent', borderBottom: '7px solid transparent', borderLeft: '12px solid #0CAF60', marginLeft: 2 }} />
                     </div>

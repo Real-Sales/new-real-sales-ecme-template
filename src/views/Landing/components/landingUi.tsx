@@ -1,4 +1,6 @@
 import {
+    createContext,
+    useContext,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -7,7 +9,7 @@ import {
     type CSSProperties,
     type RefObject,
 } from 'react'
-import { motion, useInView, useMotionValue, useReducedMotion, type MotionValue } from 'framer-motion'
+import { motion, useInView, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'framer-motion'
 import type { LandingTheme } from '../landingTheme'
 import DiaTextReveal from './DiaTextReveal'
 import ShinyText from '@/components/reactbits/ShinyText'
@@ -56,7 +58,7 @@ export function useIsNarrow() {
 type ParallaxEntry = {
     el: HTMLElement
     y: MotionValue<number>
-    cfg: { current: { distance: number; narrow: boolean } }
+    cfg: { current: { distance: number; narrow: boolean; exact: boolean } }
     top: number
     height: number
     current: number
@@ -92,8 +94,8 @@ function parallaxTick() {
     lastTickTime = now
     let settling = false
     parallaxEntries.forEach((entry) => {
-        const { distance, narrow } = entry.cfg.current
-        const drift = narrow
+        const { distance, narrow, exact } = entry.cfg.current
+        const drift = narrow && !exact
             ? Math.sign(distance || 1) * Math.min(MOBILE_MAX_DRIFT, Math.max(MOBILE_MIN_DRIFT, Math.abs(distance)))
             : distance
         // 0 when the element's top reaches the bottom of the screen, 1 when its bottom leaves the top
@@ -125,12 +127,13 @@ function bindParallax() {
 }
 
 /** Scroll-linked parallax offset for `ref`: `distance` px below its place as it enters at the bottom of the
- * screen, `-distance` px above as it leaves at the top. Phones use MOBILE_PARALLAX for every element. */
-export function useParallaxY(ref: RefObject<HTMLElement | null>, distance: number) {
+ * screen, `-distance` px above as it leaves at the top. Phones use MOBILE_PARALLAX for every element, unless
+ * `exact` is set (small elements such as buttons, where the phone range would be far too much). */
+export function useParallaxY(ref: RefObject<HTMLElement | null>, distance: number, exact = false) {
     const y = useMotionValue(0)
     const narrow = useIsNarrow()
-    const cfg = useRef({ distance, narrow })
-    cfg.current = { distance, narrow }
+    const cfg = useRef({ distance, narrow, exact })
+    cfg.current = { distance, narrow, exact }
 
     useLayoutEffect(() => {
         const el = ref.current
@@ -152,27 +155,55 @@ export function useParallaxY(ref: RefObject<HTMLElement | null>, distance: numbe
     return y
 }
 
-/** Wrapper that drifts with the shared parallax loop. */
+/** The parallax offset of the nearest parallax wrapper above, for <ParallaxLayer />. */
+const ParallaxContext = createContext<MotionValue<number> | null>(null)
+
+/** Wrapper that drifts with the shared parallax loop. `exact` keeps `distance` as given on phones too. */
 export function ParallaxBlock({
     children,
     className,
     distance = MOBILE_PARALLAX,
     enabled = true,
+    exact = false,
 }: {
     children: ReactNode
     className?: string
     distance?: number
     enabled?: boolean
+    exact?: boolean
 }) {
     const ref = useRef<HTMLDivElement>(null)
     const shouldReduceMotion = useReducedMotion()
-    const y = useParallaxY(ref, distance)
+    const y = useParallaxY(ref, distance, exact)
     return (
         <motion.div
             ref={ref}
             className={className}
             style={enabled && !shouldReduceMotion ? { y, willChange: 'transform' } : undefined}
         >
+            {children}
+        </motion.div>
+    )
+}
+
+/** A layer inside a parallax wrapper that moves by `depth` times the wrapper's own offset, on top of it.
+ * A small negative depth makes the content lag behind its card, so the card reads as a pane of glass with
+ * the content sitting behind it. Does nothing outside a parallax wrapper or with reduced motion. */
+export function ParallaxLayer({
+    children,
+    className,
+    depth = -0.15,
+}: {
+    children: ReactNode
+    className?: string
+    depth?: number
+}) {
+    const parent = useContext(ParallaxContext)
+    const still = useMotionValue(0)
+    const shouldReduceMotion = useReducedMotion()
+    const y = useTransform(parent ?? still, (v) => v * depth)
+    return (
+        <motion.div className={className} style={parent && !shouldReduceMotion ? { y } : undefined}>
             {children}
         </motion.div>
     )
@@ -249,7 +280,7 @@ export function ParallaxReveal({
             style={shouldReduceMotion ? style : { ...style, ...motionStyle }}
             className={className}
         >
-            {children}
+            <ParallaxContext.Provider value={y}>{children}</ParallaxContext.Provider>
         </motion.div>
     )
 }

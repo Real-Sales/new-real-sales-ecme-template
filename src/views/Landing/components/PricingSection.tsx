@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useLandingTheme } from '../LandingThemeProvider'
 import SpotlightCard from '@/components/reactbits/SpotlightCard'
 import GradientText from '@/components/reactbits/GradientText'
-import { SectionBadge, SectionHeading, SectionDesc, ParallaxReveal } from './landingUi'
+import { SectionBadge, SectionHeading, SectionDesc, ParallaxBlock, ParallaxReveal } from './landingUi'
 
 const tiers = [
     {
@@ -154,6 +154,7 @@ const PricingSection = () => {
                                     </p>
                                 </div>
 
+                                <ParallaxBlock exact distance={10}>
                                 <Link
                                     to={tier.ctaTo}
                                     className="group flex items-center justify-center gap-2 w-full py-3 rounded-full text-sm font-semibold mb-7 transition-all duration-200 hover:-translate-y-0.5 hover:!border-[#0CAF60]/60 hover:!shadow-[0_12px_30px_rgba(12,175,96,0.28)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2"
@@ -179,6 +180,7 @@ const PricingSection = () => {
                                         className="group-hover:translate-x-0.5 transition-transform duration-200"
                                     />
                                 </Link>
+                                </ParallaxBlock>
 
                                 <div className="pt-6 flex-1" style={{ borderTop: `1px solid ${t.border}` }}>
                                     <ul className="space-y-3">

@@ -6,7 +6,7 @@ import { TbArrowRight, TbToolsKitchen2, TbPlayerPlay, TbChevronRight } from 'rea
 import { useLandingTheme } from '../LandingThemeProvider'
 import type { LandingTheme } from '../landingTheme'
 import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
-import { SectionBadge, SectionHeading, SectionDesc, useSmoothParallax } from './landingUi'
+import { SectionBadge, SectionHeading, SectionDesc, ParallaxBlock, useSmoothParallax } from './landingUi'
 import personaIntros from '../../../../persona_intros/index.json'
 
 // Stable persona subset for the teaser card
@@ -514,6 +514,7 @@ const IndustriesTeaser = () => {
                         </motion.div>
 
                         {/* Primary CTA */}
+                        <ParallaxBlock exact distance={14}>
                         <motion.div
                             initial={{ opacity: 0, y: 12 }}
                             animate={inView ? { opacity: 1, y: 0 } : {}}
@@ -537,6 +538,7 @@ const IndustriesTeaser = () => {
                                 />
                             </motion.button>
                         </motion.div>
+                        </ParallaxBlock>
                     </div>
 
                     {/* ── Right: industry card (desktop) ── */}
