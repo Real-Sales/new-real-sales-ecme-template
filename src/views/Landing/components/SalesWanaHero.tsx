@@ -361,7 +361,7 @@ const SalesWanaHero = () => {
                         }}
                         onClick={handleWorkflowScroll}
                     >
-                        <GlassLayers liquid light={t.isLight} />
+                        <GlassLayers liquid refract light={t.isLight} />
                         See How It Works
                     </motion.button>
                 </motion.div>

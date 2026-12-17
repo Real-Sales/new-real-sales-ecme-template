@@ -264,7 +264,7 @@ const Navigation = ({ mode, toggleMode }: NavigationProps) => {
                             : 'none',
                     }}
                 >
-                    {isSticky && <GlassLayers liquid light={t.isLight} blur={20} tint="transparent" />}
+                    {isSticky && <GlassLayers liquid refract light={t.isLight} blur={20} tint="transparent" />}
                     <Link
                         to="/"
                         className="flex shrink-0 items-center justify-start"

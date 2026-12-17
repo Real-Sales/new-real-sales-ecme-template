@@ -188,7 +188,7 @@ const FinalCTA = () => {
                                     isolation: 'isolate',
                                 }}
                             >
-                                <GlassLayers liquid light={t.isLight} />
+                                <GlassLayers liquid refract light={t.isLight} />
                                 Talk to the team
                             </motion.a>
                         </ParallaxBlock>

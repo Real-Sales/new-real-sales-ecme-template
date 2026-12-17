@@ -123,7 +123,7 @@ const CHANNEL = {
 
 /**
  * The glass layers placed behind a card's content:
- * 1. the page behind, blurred (and, with `liquid`, bent at the edges)
+ * 1. the page behind, blurred (with `liquid`: left clear, or bent at the edges if `refract` is set)
  * 2. a thin tint
  * 3. with `liquid`, a thin light rim (and no white tint: the glass is clear)
  *
@@ -137,6 +137,7 @@ export function GlassLayers({
     liquid = false,
     blur = 12,
     rim = true,
+    refract: wantRefract = false,
 }: {
     /** Light theme: stronger white tint. */
     light: boolean
@@ -144,8 +145,15 @@ export function GlassLayers({
     distort?: boolean
     /** Overrides the tint colour. */
     tint?: string
-    /** Liquid glass: bend the page behind at the edges and add a light rim. */
+    /** Liquid glass: clear pane with a light rim. Add `refract` to also bend the page behind. */
     liquid?: boolean
+    /**
+     * Liquid glass: bend the page behind at the edges. Costly: the filter reruns on every frame in which
+     * anything behind the panel changes, and the page backdrop is always moving. With it on every card the
+     * landing page scrolled at half the frame rate. Use it only where content passes behind the glass
+     * (the nav bar, a few buttons); over the plain backdrop the bending is invisible anyway.
+     */
+    refract?: boolean
     /** Blur radius in px for plain frosted glass (browsers that cannot bend the backdrop). */
     blur?: number
     /** Liquid glass: draw the light rim round the edge. Turn off for full-width strips. */
@@ -155,7 +163,7 @@ export function GlassLayers({
     const wrapRef = useRef<HTMLDivElement>(null)
     const filterId = `lg${useId().replace(/[^a-zA-Z0-9]/g, '')}`
     const [box, setBox] = useState<Box | null>(null)
-    const refract = liquid && distort && canRefract
+    const refract = liquid && distort && wantRefract && canRefract
 
     useLayoutEffect(() => {
         const el = wrapRef.current
@@ -256,7 +264,10 @@ export function GlassLayers({
                     </filter>
                 </svg>
             )}
-            {distort && <div className={layer} style={{ backdropFilter: backdrop, WebkitBackdropFilter: backdrop }} />}
+            {/* Clear liquid glass (no `refract`) has no backdrop layer at all: nothing to recompute per frame */}
+            {distort && (!liquid || wantRefract) && (
+                <div className={layer} style={{ backdropFilter: backdrop, WebkitBackdropFilter: backdrop }} />
+            )}
             <div
                 className={layer}
                 style={{ background: tint ?? frostedTint }}
