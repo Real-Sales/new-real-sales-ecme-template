@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { glassCard, glassEdge, glassHairline } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassEdge, glassHairline } from '../landingTheme'
 import { motion } from 'framer-motion'
 import { TbSettings2, TbMessageChatbot, TbTrendingUp } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
@@ -104,13 +104,13 @@ const WorkflowSection = () => {
                                         border: `1px solid ${isHovered ? 'rgba(12,175,96,0.32)' : glassHairline(t)}`,
                                         boxShadow: isHovered
                                             ? `0 0 60px rgba(12,175,96,0.1), 0 24px 48px ${t.isLight ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0.5)'}`
-                                            : glassEdge(t, 'none'),
+                                            : glassEdge(t, GLASS_SHADOW),
                                         transition: 'border 0.4s, box-shadow 0.4s',
                                     }}
                                     onMouseEnter={() => setHoveredStep(i)}
                                     onMouseLeave={() => setHoveredStep((cur) => (cur === i ? null : cur))}
                                 >
-                                    <GlassLayers light={t.isLight} />
+                                    <GlassLayers liquid light={t.isLight} />
                                     {/* Top shimmer line */}
                                     <div
                                         className="pointer-events-none absolute top-0 left-4 right-4 h-px transition-opacity duration-[400ms]"

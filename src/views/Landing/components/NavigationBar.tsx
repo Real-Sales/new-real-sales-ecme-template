@@ -8,6 +8,7 @@ import { useLandingTheme } from '../LandingThemeProvider'
 import { getLenis, scrollToLandingSection } from '../smoothScroll'
 import AnimatedThemeToggler from './AnimatedThemeToggler'
 import SalesWanaLogo from '@/components/template/SalesWanaLogo'
+import { GlassLayers, LIQUID_GLASS_SHADOW } from '@/components/ui/liquid-glass'
 import type { Mode } from '@/@types/theme'
 
 type NavigationProps = {
@@ -255,15 +256,15 @@ const Navigation = ({ mode, toggleMode }: NavigationProps) => {
                     style={{
                         backgroundColor: isSticky ? t.navStickyBg : 'transparent',
                         borderColor: isSticky ? t.border : 'transparent',
-                        backdropFilter: isSticky ? 'blur(20px) saturate(160%)' : undefined,
-                        WebkitBackdropFilter: isSticky ? 'blur(20px) saturate(160%)' : undefined,
+                        isolation: 'isolate',
                         boxShadow: isSticky
                             ? t.isLight
                                 ? '0 10px 28px rgba(17,24,39,0.08), inset 0 1px 0 rgba(255,255,255,0.7)'
-                                : '0 14px 40px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.07)'
+                                : `${LIQUID_GLASS_SHADOW}, inset 0 1px 0 rgba(255,255,255,0.07)`
                             : 'none',
                     }}
                 >
+                    {isSticky && <GlassLayers liquid light={t.isLight} blur={20} tint="transparent" />}
                     <Link
                         to="/"
                         className="flex shrink-0 items-center justify-start"

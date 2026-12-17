@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import ShaderArt from '@/components/ui/shader-art'
-import { GlassLayers } from '@/components/ui/liquid-glass'
+import { GlassLayers, LIQUID_GLASS_SHADOW } from '@/components/ui/liquid-glass'
 import { useAppSelector } from '@/store'
 import { getLandingTheme, glassCard, glassEdge } from '@/views/Landing/landingTheme'
 import type { LandingTheme } from '@/views/Landing/landingTheme'
@@ -71,7 +71,7 @@ export function AuthPage({ children, className = '' }: { children: ReactNode; cl
     )
 }
 
-/** Glass card with the landing's green top shimmer line. */
+/** Liquid-glass card with the landing's green top shimmer line. */
 export function AuthCard({ children, className = '' }: { children: ReactNode; className?: string }) {
     const t = useAuthTheme()
     return (
@@ -79,10 +79,10 @@ export function AuthCard({ children, className = '' }: { children: ReactNode; cl
             className={`relative rounded-3xl ${className}`}
             style={{
                 ...glassCard(t),
-                boxShadow: glassEdge(t, '0 0 60px rgba(12,175,96,0.07), 0 24px 60px rgba(0,0,0,0.5)'),
+                boxShadow: glassEdge(t, `0 0 60px rgba(12,175,96,0.07), ${LIQUID_GLASS_SHADOW}`),
             }}
         >
-            <GlassLayers light={t.isLight} />
+            <GlassLayers liquid light={t.isLight} />
             <div
                 aria-hidden
                 className="pointer-events-none absolute top-0 left-6 right-6 h-px opacity-60"

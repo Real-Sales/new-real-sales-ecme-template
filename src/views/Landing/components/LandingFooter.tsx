@@ -1,5 +1,5 @@
 import { useLandingTheme } from '../LandingThemeProvider'
-import { glassPlain } from '../landingTheme'
+import { GlassLayers } from '@/components/ui/liquid-glass'
 import { scrollToLandingSection } from '../smoothScroll'
 import SalesWanaLogo from '@/components/template/SalesWanaLogo'
 
@@ -41,7 +41,8 @@ const LandingFooter = () => {
     }
 
     return (
-        <footer style={{ borderTop: `1px solid ${t.border}`, ...glassPlain(t) }}>
+        <footer className="relative" style={{ borderTop: `1px solid ${t.border}`, isolation: 'isolate' }}>
+            <GlassLayers liquid light={t.isLight} rim={false} />
             <div className="max-w-7xl mx-auto px-4">
                 <div className="py-14 md:py-16 grid grid-cols-2 md:grid-cols-[240px_1fr_1fr_1fr_1fr] gap-x-8 gap-y-10">
                     <div className="col-span-2 md:col-span-1">

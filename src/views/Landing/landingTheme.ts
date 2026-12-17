@@ -1,6 +1,7 @@
 import presetThemeSchemaConfig from '@/configs/preset-theme-schema.config'
 import { MODE_LIGHT } from '@/constants/theme.constant'
 import type { Mode } from '@/@types/theme'
+import { LIQUID_GLASS_SHADOW } from '@/components/ui/liquid-glass'
 
 const green = presetThemeSchemaConfig.green
 
@@ -47,6 +48,9 @@ const LIGHT_SHADOW = '0 6px 10px rgba(15,23,42,0.06), 0 0 24px rgba(15,23,42,0.0
 export function glassHairline(t: { isLight: boolean }) {
     return t.isLight ? 'rgba(15,23,42,0.07)' : 'rgba(255,255,255,0.08)'
 }
+
+/** Resting drop shadow for glass cards in dark mode. */
+export const GLASS_SHADOW = LIQUID_GLASS_SHADOW
 
 export function glassCard(t: { isLight: boolean }, tint?: string) {
     return { backgroundColor: tint ?? 'transparent', isolation: 'isolate', border: `1px solid ${glassHairline(t)}` } as const

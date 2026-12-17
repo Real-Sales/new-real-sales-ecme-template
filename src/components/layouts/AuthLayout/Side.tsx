@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { TbCheck } from 'react-icons/tb'
 import SalesWanaLogo from '@/components/template/SalesWanaLogo'
 import { AuthCard, AuthPage, useAuthTheme } from './AuthShell'
+import { GlassLayers } from '@/components/ui/liquid-glass'
 import type { CommonProps } from '@/@types/common'
 
 type SideProps = CommonProps
@@ -119,13 +120,14 @@ const Side = ({ children, ...rest }: SideProps) => {
 
                 <div className="relative">
                     <span
-                        className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium tracking-wide"
+                        className="relative inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium tracking-wide"
                         style={{
                             color: t.textMuted,
                             border: `1px solid ${t.border}`,
-                            backgroundColor: t.surface,
+                            isolation: 'isolate',
                         }}
                     >
+                        <GlassLayers liquid light={t.isLight} />
                         <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: t.accent }} />
                         AI-POWERED SALES TRAINING
                     </span>

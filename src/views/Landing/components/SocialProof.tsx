@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react'
-import { glassFlat } from '../landingTheme'
+import { glassCard } from '../landingTheme'
+import { GlassLayers } from '@/components/ui/liquid-glass'
 import { motion, useReducedMotion } from 'framer-motion'
 import classNames from '@/utils/classNames'
 import { Marquee } from '@/components/magicui/Marquee'
@@ -61,14 +61,6 @@ const testimonials = [
 const firstRow = testimonials.slice(0, testimonials.length / 2)
 const secondRow = testimonials.slice(testimonials.length / 2)
 
-const MARQUEE_FADE =
-    'linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%)'
-
-const MARQUEE_MASK: CSSProperties = {
-    WebkitMaskImage: MARQUEE_FADE,
-    maskImage: MARQUEE_FADE,
-}
-
 const integrationNames = [
     'Salesforce', 'HubSpot', 'Outreach', 'Salesloft', 'Gong', 'Chorus',
     'Zoom', 'Microsoft Teams', 'Slack', 'Pipedrive', 'Salesforce', 'HubSpot',
@@ -95,11 +87,9 @@ function TestimonialCard({
                 'relative shrink-0 rounded-2xl p-4 sm:p-6 flex flex-col my-1',
                 'w-[min(14.5rem,calc(100vw-2rem))] sm:w-72 md:w-80',
             )}
-            style={{
-                border: '1px solid transparent',
-                ...glassFlat(t),
-            }}
+            style={glassCard(t)}
         >
+            <GlassLayers liquid light={t.isLight} />
             <div
                 className="text-3xl sm:text-4xl leading-none font-serif mb-2 sm:mb-3 select-none"
                 style={{ color: t.accentSubtle }}
@@ -170,10 +160,9 @@ const SocialProof = () => {
                         ))}
                     </div>
                 ) : (
-                    <div
-                        className="relative -mx-4 sm:-mx-6 flex w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] flex-col justify-center overflow-y-visible py-2"
-                        style={MARQUEE_MASK}
-                    >
+                    // Full width, no fade mask: a mask would hide the page from the cards' liquid glass,
+                    // so the cards slide in and out at the screen edges instead
+                    <div className="relative left-1/2 flex w-screen -translate-x-1/2 flex-col justify-center overflow-y-visible py-2">
                         <div className="w-full py-1">
                             <Marquee className="[--duration:28s] [--gap:0.75rem] sm:[--gap:1rem] py-2">
                                 {firstRow.map((item) => (
@@ -198,10 +187,8 @@ const SocialProof = () => {
                     <p className="text-xs text-center mb-8 uppercase tracking-[0.2em]" style={{ color: t.textDim }}>
                         Works with your existing stack
                     </p>
-                    <div
-                        className="overflow-hidden max-w-5xl mx-auto"
-                        style={{ maskImage: 'linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%)' }}
-                    >
+                    {/* Full width, no fade mask, no opacity: either would hide the page from the pills' liquid glass */}
+                    <div className="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden py-1">
                         <div className="flex gap-8 items-center">
                             <motion.div
                                 className="flex gap-8 items-center shrink-0"
@@ -215,13 +202,10 @@ const SocialProof = () => {
                                 {[...integrationNames, ...integrationNames].map((name, i) => (
                                     <div
                                         key={i}
-                                        className="px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 opacity-75 hover:opacity-100"
-                                        style={{
-                                            border: '1px solid transparent',
-                                            ...glassFlat(t),
-                                            color: t.textMuted,
-                                        }}
+                                        className="relative px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5"
+                                        style={{ ...glassCard(t), color: t.textMuted }}
                                     >
+                                        <GlassLayers liquid light={t.isLight} />
                                         {name}
                                     </div>
                                 ))}

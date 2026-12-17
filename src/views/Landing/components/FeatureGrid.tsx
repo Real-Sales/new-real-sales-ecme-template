@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { glassCard, glassEdge } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassEdge } from '../landingTheme'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { IconType } from 'react-icons'
 import {
@@ -62,15 +62,13 @@ const BentoCard = ({
         <ParallaxReveal className={className} delay={delay} distance={distance}>
             <div
                 onMouseMove={handleMouseMove}
-                className="group relative rounded-2xl overflow-hidden transition-all duration-300 h-full"
+                className="group relative rounded-[21px] overflow-hidden transition-all duration-300 h-full"
                 style={{
                     ...glassCard(t),
-                    boxShadow: t.isLight
-                        ? glassEdge(t, '')
-                        : '0 14px 28px rgba(0,0,0,0.28)',
+                    boxShadow: glassEdge(t, GLASS_SHADOW),
                 }}
             >
-                <GlassLayers light={t.isLight} />
+                <GlassLayers liquid light={t.isLight} />
                 {/* Cursor-follow spotlight */}
                 <div
                     className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
@@ -80,7 +78,7 @@ const BentoCard = ({
                 />
                 {/* Accent ring on hover */}
                 <div
-                    className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                    className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                     style={{ boxShadow: `inset 0 0 0 1px ${t.accent}66` }}
                 />
                 <div className="relative h-full">{children}</div>

@@ -5,7 +5,7 @@ import { motion, useInView } from 'framer-motion'
 import { TbArrowRight, TbToolsKitchen2, TbPlayerPlay, TbChevronRight } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
 import type { LandingTheme } from '../landingTheme'
-import { glassCard, glassHairline } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
 import { SectionBadge, SectionHeading, SectionDesc, useSmoothParallax } from './landingUi'
 import personaIntros from '../../../../persona_intros/index.json'
 
@@ -215,7 +215,9 @@ const IndustryCard = ({ navigate, t }: { navigate: (path: string) => void; t: La
 
     const cardShadow = hovered
         ? `0 0 60px rgba(12,175,96,0.1), 0 40px 80px ${t.isLight ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.7)'}`
-        : `0 20px 60px ${t.isLight ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.6)'}`
+        : t.isLight
+          ? '0 20px 60px rgba(0,0,0,0.08)'
+          : GLASS_SHADOW
 
     const statsBg = t.isLight ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.03)'
     const statsBorder = t.isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)'
@@ -256,7 +258,7 @@ const IndustryCard = ({ navigate, t }: { navigate: (path: string) => void; t: La
                     transition: 'border 0.4s, box-shadow 0.4s',
                 }}
             >
-                <GlassLayers light={t.isLight} />
+                <GlassLayers liquid light={t.isLight} />
                 {/* Top shimmer line */}
                 <motion.div
                     className="absolute top-0 left-0 right-0 h-px"

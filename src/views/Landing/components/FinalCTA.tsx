@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { glassCard, glassHairline } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
 import GradientText from '@/components/reactbits/GradientText'
 import StarBorder from '@/components/reactbits/StarBorder'
 import ClickSpark from '@/components/reactbits/ClickSpark'
@@ -30,7 +30,9 @@ const FinalCTA = () => {
     const cardBorder = hovered ? 'rgba(12,175,96,0.32)' : glassHairline(t)
     const cardShadow = hovered
         ? `0 0 60px rgba(12,175,96,0.1), 0 40px 80px ${t.isLight ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.7)'}`
-        : `0 20px 60px ${t.isLight ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.6)'}`
+        : t.isLight
+          ? '0 20px 60px rgba(0,0,0,0.08)'
+          : GLASS_SHADOW
     const shouldReduceMotion = useReducedMotion()
     const signedIn = useAppSelector((state) => state.auth.session.signedIn)
     const { ref: parallaxRef, y: parallaxY } = useSmoothParallax(45)
@@ -98,7 +100,7 @@ const FinalCTA = () => {
                     onMouseEnter={() => setHovered(true)}
                     onMouseLeave={() => setHovered(false)}
                 >
-                    <GlassLayers light={t.isLight} />
+                    <GlassLayers liquid light={t.isLight} />
                     {/* Top shimmer line */}
                     <motion.div
                         className="absolute top-0 left-0 right-0 h-px"
@@ -178,15 +180,14 @@ const FinalCTA = () => {
                                 whileHover={shouldReduceMotion ? {} : { scale: 1.02, y: -2 }}
                                 whileTap={shouldReduceMotion ? {} : { scale: 0.97 }}
                                 transition={{ type: 'spring', stiffness: 400, damping: 20 }}
-                                className="flex items-center justify-center px-7 py-3.5 text-sm font-semibold rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 hover:!border-[#0CAF60]/60 hover:shadow-[0_0_28px_rgba(12,175,96,0.22)]"
+                                className="relative flex items-center justify-center px-7 py-3.5 text-sm font-semibold rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 hover:!border-[#0CAF60]/60 hover:shadow-[0_0_28px_rgba(12,175,96,0.22)]"
                                 style={{
                                     color: t.secondaryBtnText,
                                     border: `1px solid ${t.secondaryBtnBorder}`,
-                                    backgroundColor: t.isLight ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.045)',
-                                    backdropFilter: 'blur(12px) saturate(150%)',
-                                    WebkitBackdropFilter: 'blur(12px) saturate(150%)',
+                                    isolation: 'isolate',
                                 }}
                             >
+                                <GlassLayers liquid light={t.isLight} />
                                 Talk to the team
                             </motion.a>
                         </div>

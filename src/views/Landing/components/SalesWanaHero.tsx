@@ -1,4 +1,5 @@
 import { motion, AnimatePresence, useInView, useReducedMotion } from 'framer-motion'
+import { GlassLayers } from '@/components/ui/liquid-glass'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TbArrowRight } from 'react-icons/tb'
@@ -228,13 +229,13 @@ const SalesWanaHero = () => {
                     transition={{ duration: shouldReduceMotion ? 0.01 : 0.6, ease: [0.16, 1, 0.3, 1] }}
                 >
                     <div
-                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full mb-8"
+                        className="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full mb-8"
                         style={{
                             border: `1px solid ${t.border}`,
-                            backgroundColor: t.surface,
-                            backdropFilter: 'blur(8px)',
+                            isolation: 'isolate',
                         }}
                     >
+                        <GlassLayers liquid light={t.isLight} />
                         <span className="relative flex h-1.5 w-1.5">
                             {!shouldReduceMotion && (
                                 <span
@@ -349,16 +350,15 @@ const SalesWanaHero = () => {
                         whileHover={shouldReduceMotion ? {} : { scale: 1.02, y: -2 }}
                         whileTap={shouldReduceMotion ? {} : { scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 400, damping: 20 }}
-                        className="flex items-center justify-center px-4 sm:px-7 py-3.5 text-[13px] sm:text-sm whitespace-nowrap font-semibold rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 hover:!border-[#0CAF60]/60 hover:shadow-[0_0_28px_rgba(12,175,96,0.22)]"
+                        className="relative flex items-center justify-center px-4 sm:px-7 py-3.5 text-[13px] sm:text-sm whitespace-nowrap font-semibold rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 hover:!border-[#0CAF60]/60 hover:shadow-[0_0_28px_rgba(12,175,96,0.22)]"
                         style={{
                             color: t.secondaryBtnText,
                             border: `1px solid ${t.secondaryBtnBorder}`,
-                            backgroundColor: t.isLight ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.045)',
-                            backdropFilter: 'blur(12px) saturate(150%)',
-                            WebkitBackdropFilter: 'blur(12px) saturate(150%)',
+                            isolation: 'isolate',
                         }}
                         onClick={handleWorkflowScroll}
                     >
+                        <GlassLayers liquid light={t.isLight} />
                         See How It Works
                     </motion.button>
                 </motion.div>
@@ -380,8 +380,10 @@ const SalesWanaHero = () => {
                 className="relative z-10 w-full border-t border-b"
                 style={{
                     borderColor: t.border,
+                    isolation: 'isolate',
                 }}
             >
+                <GlassLayers liquid light={t.isLight} rim={false} />
                 <div className="max-w-5xl mx-auto px-0 lg:px-4">
                     <div className="grid grid-cols-2 lg:grid-cols-4">
                         {stats.map((stat, i) => (

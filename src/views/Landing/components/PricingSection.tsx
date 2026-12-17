@@ -1,6 +1,6 @@
 import { TbCheck, TbArrowRight } from 'react-icons/tb'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { glassCard, glassEdge } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassEdge } from '../landingTheme'
 import { Link } from 'react-router-dom'
 import { useLandingTheme } from '../LandingThemeProvider'
 import SpotlightCard from '@/components/reactbits/SpotlightCard'
@@ -110,12 +110,10 @@ const PricingSection = () => {
                                     ? t.isLight
                                       ? `${glassEdge(t, '')}, 0 24px 56px rgba(12,175,96,0.14)`
                                       : `0 0 0 1px ${t.accent}22, 0 32px 64px rgba(0,0,0,0.5)`
-                                    : t.isLight
-                                      ? glassEdge(t, '')
-                                      : '0 12px 26px rgba(0,0,0,0.24)',
+                                    : glassEdge(t, GLASS_SHADOW),
                             }}
                         >
-                            <GlassLayers light={t.isLight} tint={!t.isLight && tier.highlight ? 'rgba(12,175,96,0.10)' : undefined} />
+                            <GlassLayers liquid light={t.isLight} tint={!t.isLight && tier.highlight ? 'rgba(12,175,96,0.10)' : undefined} />
                             {tier.highlight && (
                                 <div
                                     className="absolute -top-px left-1/2 -translate-x-1/2 px-4 py-1 rounded-b-full border border-t-0"

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { glassCard, glassHairline } from '../landingTheme'
+import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
 import { motion, useReducedMotion } from 'framer-motion'
 import { TbTargetArrow, TbPlayerPlay, TbReportAnalytics, TbBolt } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
@@ -47,7 +47,9 @@ const DashboardSection = () => {
     const cardBorder = hovered ? 'rgba(12,175,96,0.32)' : glassHairline(t)
     const cardShadow = hovered
         ? `0 0 60px rgba(12,175,96,0.1), 0 40px 80px ${t.isLight ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.7)'}`
-        : `0 20px 60px ${t.isLight ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.6)'}`
+        : t.isLight
+          ? '0 20px 60px rgba(0,0,0,0.08)'
+          : GLASS_SHADOW
 
     const sectionRef = useRef<HTMLElement>(null)
     // Desktop: mockup drifts up, supporting copy drifts down → layered parallax depth.
@@ -88,7 +90,7 @@ const DashboardSection = () => {
                         transition: 'border 0.4s, box-shadow 0.4s',
                     }}
                 >
-                    <GlassLayers light={t.isLight} />
+                    <GlassLayers liquid light={t.isLight} />
                     {/* Top shimmer line */}
                     <motion.div
                         className="absolute top-0 left-0 right-0 h-px"
