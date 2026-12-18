@@ -100,8 +100,8 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
-                intensity={t.isLight ? 0.23 : 0.15}
-                ambient={t.isLight ? 0.04 : 0.045}
+                intensity={t.isLight ? 0.34 : 0.15}
+                ambient={t.isLight ? 0.075 : 0.045}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}

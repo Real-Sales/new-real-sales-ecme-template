@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PANE_LIMIT, PANE_REACH, glassPanes, onGlassPanes, paneBevel } from "./glass-panes";
 
 export type ShaderArtProps = {
   /** How fast the field flows: 0 holds the shapes, 1 is calm, up to 4. */
@@ -28,7 +29,7 @@ type Scene = NonNullable<ReturnType<typeof buildScene>>;
 const RANGE = { ambient: [0, 1, 0], intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] }; // min, max, default
 /** DPR cap, pixel budget, pull easing (per s), first second of flow, longest frame step (s). */
 const LIMITS = { dpr: 1, ease: 3, frame: 30, pixels: 260_000, start: 80, step: 0.1 };
-const UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient"];
+const UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "panes", "shapes", "paneCount"];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
 /** Gradient noise (fbm) warped through itself twice: slow smoke whose crests glow with the accent. */
@@ -36,6 +37,10 @@ const FRAGMENT = `precision highp float;
 uniform vec3 base, accent, ink;
 uniform vec4 view, field; // view: size, pointer; field: time, scale, intensity, pull
 uniform float ambient; // steady wash, so some glow is always in view
+// Glass panes over the field, in canvas pixels. panes: centre, half size;
+// shapes: bevel corner radius, bevel, reach, the pane's own corner radius
+uniform vec4 panes[${PANE_LIMIT}], shapes[${PANE_LIMIT}];
+uniform float paneCount;
 vec2 hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
@@ -54,7 +59,24 @@ float fbm(vec2 p) {
   return sum;
 }
 void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * view.xy) / min(view.x, view.y), d = uv - view.zw;
+  // Inside a pane's bevel the field is read from further in, most at the very edge: the glow bends as it
+  // crosses the rim, like light through thick glass
+  vec2 frag = gl_FragCoord.xy;
+  float rim = 0.0; // how deep into a pane's bevel this pixel is: 1 at the very edge
+  for (int i = 0; i < ${PANE_LIMIT}; i++) {
+    if (float(i) >= paneCount) break;
+    vec2 c = gl_FragCoord.xy - panes[i].xy, k = abs(c) - (panes[i].zw - shapes[i].x);
+    float inside = shapes[i].x - length(max(k, 0.0)) - min(max(k.x, k.y), 0.0);
+    // The bevel is measured on corners at least as round as it is deep, so its direction turns smoothly,
+    // but it is cut to the pane's real corners: the sliver between the two takes the full bend
+    vec2 own = abs(c) - (panes[i].zw - shapes[i].w);
+    if (inside >= shapes[i].y || length(max(own, 0.0)) + min(max(own.x, own.y), 0.0) > shapes[i].w) continue;
+    float e = min(1.0, 1.0 - inside / shapes[i].y);
+    vec2 n = k.x > 0.0 && k.y > 0.0 ? normalize(k) : (k.x > k.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+    frag -= n * sign(c) * e * e * (3.0 - 2.0 * e) * shapes[i].z;
+    rim = max(rim, e);
+  }
+  vec2 uv = (frag - 0.5 * view.xy) / min(view.x, view.y), d = uv - view.zw;
   float near = field.w * exp(-dot(d, d) * 5.0), t = field.x * 0.04;
   vec2 p = (uv - d * near * 0.5) * 0.85 / field.y;
   vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
@@ -76,6 +98,8 @@ void main() {
   color = mix(color, mix(ink, accent, 0.75), sheen);
   color = mix(color, ink, core * core * mix(0.4, 0.0, light) * field.z);
   color = mix(color, shade, smoothstep(0.35, 1.25, length(uv)) * 0.5);
+  // On a light page the glow is too pale for its bend to show a pane's edge, so the rim also catches light
+  color = mix(color, vec3(1.0), rim * rim * 0.6 * light);
   gl_FragColor = vec4(color + hash(gl_FragCoord.xy + fract(field.x) * 61.0).x / 170.0, 1.0);
 }`;
 
@@ -165,6 +189,11 @@ class Field {
   private last = 0;
   private time = LIMITS.start;
   private pointer = { over: false, pull: 0, x: 0, y: 0 };
+  private panes = new Float32Array(PANE_LIMIT * 4);
+  private shapes = new Float32Array(PANE_LIMIT * 4);
+  private paneCount = 0;
+  /** A frame was asked for (new settings, a resize), as opposed to the loop coming round. */
+  private dirty = true;
 
   constructor(env: Env, scene: Scene | null) {
     this.env = env;
@@ -234,6 +263,7 @@ class Field {
       this.stops.push(() => target.removeEventListener(type, run));
     }
     this.stops.push(() => [resize, screen, theme].map((o) => o.disconnect()));
+    this.stops.push(onGlassPanes(() => this.wake()));
   }
 
   private see(seen?: IntersectionObserverEntry[]) {
@@ -263,20 +293,68 @@ class Field {
   }
 
   private wake() {
+    this.dirty = true;
     this.frame ||= requestAnimationFrame(this.tick);
+  }
+
+  /** Where the glass panes are over the canvas now, in canvas pixels; true when any has moved. */
+  private readPanes() {
+    const before = this.paneCount;
+    if (!glassPanes.size) {
+      this.paneCount = 0;
+      return before !== 0;
+    }
+    const box = this.env.canvas.getBoundingClientRect();
+    this.box = box;
+    const [width = 1, height = 1] = pixelsFor(box);
+    const [kx, ky] = [width / Math.max(1, box.width), height / Math.max(1, box.height)];
+    const seen: { area: number; pane: number[]; shape: number[] }[] = [];
+    for (const [element, radius] of glassPanes) {
+      const r = element.getBoundingClientRect();
+      const side = Math.min(r.width, r.height);
+      const out = r.right < box.left || r.left > box.right || r.bottom < box.top || r.top > box.bottom;
+      if (side < 8 || out) {
+        continue;
+      }
+      const bevel = paneBevel(side);
+      const round = Math.min(Math.max(radius, bevel), side / 2);
+      const [x, y] = [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top];
+      seen.push({
+        area: r.width * r.height,
+        pane: [x * kx, height - y * ky, (r.width / 2) * kx, (r.height / 2) * ky],
+        shape: [round * kx, bevel * kx, bevel * PANE_REACH * kx, Math.min(radius, side / 2) * kx],
+      });
+    }
+    seen.sort((a, b) => b.area - a.area);
+    seen.length = Math.min(seen.length, PANE_LIMIT);
+    let moved = seen.length !== before;
+    seen.forEach(({ pane, shape }, i) => {
+      for (let j = 0; j < 4; j++) {
+        const [at, p, s] = [i * 4 + j, pane[j] ?? 0, shape[j] ?? 0];
+        moved ||= Math.abs((this.panes[at] ?? 0) - p) > 0.02 || Math.abs((this.shapes[at] ?? 0) - s) > 0.02;
+        this.panes[at] = p;
+        this.shapes[at] = s;
+      }
+    });
+    this.paneCount = seen.length;
+    return moved;
   }
 
   private readonly tick = (now: number) => {
     const { live, motion, onScreen, scene } = this;
-    const held = !(live && scene && onScreen) || live.paused || motion.matches;
-    const running = !(held || document.hidden);
-    if (running && this.last && now - this.last < LIMITS.frame) {
-      this.frame = requestAnimationFrame(this.tick); // ~30fps is plenty for slow smoke
+    const ready = !!(live && scene && onScreen) && !document.hidden;
+    const running = ready && !(live?.paused || motion.matches);
+    // Panes that scroll or slide need the bend redrawn in step with them, not at the smoke's own pace
+    const moved = ready && this.readPanes();
+    const follow = ready && glassPanes.size > 0;
+    if (!(moved || this.dirty) && (!running || (this.last && now - this.last < LIMITS.frame))) {
+      this.frame = running || follow ? requestAnimationFrame(this.tick) : 0; // ~30fps is plenty for slow smoke
       return;
     }
+    this.dirty = false;
     const step = running && this.last ? (now - this.last) / 1000 : 0;
     this.last = running ? now : 0;
-    this.frame = running ? requestAnimationFrame(this.tick) : 0;
+    this.frame = running || follow ? requestAnimationFrame(this.tick) : 0;
     this.draw(Math.min(step, LIMITS.step));
   };
 
@@ -300,6 +378,9 @@ class Field {
     gl.uniform4fv(scene.at.view ?? null, [width, height, pointer.x, pointer.y]);
     gl.uniform4fv(scene.at.field ?? null, [this.time, ...looks, pull]);
     gl.uniform1f(scene.at.ambient ?? null, within(live, "ambient"));
+    gl.uniform4fv(scene.at.panes ?? null, this.panes);
+    gl.uniform4fv(scene.at.shapes ?? null, this.shapes);
+    gl.uniform1f(scene.at.paneCount ?? null, this.paneCount);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

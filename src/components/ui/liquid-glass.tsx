@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { addGlassPane } from './glass-panes'
 
 /* ---------------------------------------------------------------------------------------------------------
  * Liquid glass.
@@ -44,6 +45,7 @@ const MAX_BLUR = 20
 /** Longest side of the generated map; larger panels stretch it (the map is a smooth gradient). */
 const MAP_MAX = 512
 
+/** The SVG filter is for desktop Chromium only: too slow on touch devices, unsupported elsewhere. */
 const canRefract =
     typeof window !== 'undefined' &&
     /Chrom(e|ium)\//.test(navigator.userAgent) &&
@@ -123,7 +125,7 @@ const CHANNEL = {
 
 /**
  * The glass layers placed behind a card's content:
- * 1. the page behind, blurred (with `liquid`: left clear, or bent at the edges if `refract` is set)
+ * 1. the page behind, blurred (with `liquid`: left clear, with the bending described under `refract`)
  * 2. a thin tint
  * 3. with `liquid`, a thin light rim (and no white tint: the glass is clear)
  *
@@ -137,7 +139,7 @@ export function GlassLayers({
     liquid = false,
     blur = 12,
     rim = true,
-    refract: wantRefract = false,
+    refract: refractProp,
 }: {
     /** Light theme: stronger white tint. */
     light: boolean
@@ -145,15 +147,20 @@ export function GlassLayers({
     distort?: boolean
     /** Overrides the tint colour. */
     tint?: string
-    /** Liquid glass: clear pane with a light rim. Add `refract` to also bend the page behind. */
+    /** Liquid glass: clear pane with a light rim; the page backdrop bends under its edge (see `refract`). */
     liquid?: boolean
     /**
-     * Liquid glass: bend the page behind at the edges. Costly: the filter reruns on every frame in which
+     * Liquid glass: how the page behind bends at the edges.
+     *
+     * `'soft'` (the default) leaves it to the page backdrop, which bends its own glow under the pane's rim.
+     * It costs next to nothing, but only the backdrop bends, not text or images passing behind.
+     *
+     * `true` bends everything behind with an SVG filter. Costly: the filter reruns on every frame in which
      * anything behind the panel changes, and the page backdrop is always moving. With it on every card the
      * landing page scrolled at half the frame rate. Use it only where content passes behind the glass
-     * (the nav bar, a few buttons); over the plain backdrop the bending is invisible anyway.
+     * (the nav bar, a few buttons).
      */
-    refract?: boolean
+    refract?: boolean | 'soft'
     /** Blur radius in px for plain frosted glass (browsers that cannot bend the backdrop). */
     blur?: number
     /** Liquid glass: draw the light rim round the edge. Turn off for full-width strips. */
@@ -163,7 +170,30 @@ export function GlassLayers({
     const wrapRef = useRef<HTMLDivElement>(null)
     const filterId = `lg${useId().replace(/[^a-zA-Z0-9]/g, '')}`
     const [box, setBox] = useState<Box | null>(null)
-    const refract = liquid && distort && wantRefract && canRefract
+    const wantRefract = refractProp ?? (liquid ? 'soft' : false)
+    const refract = liquid && distort && wantRefract === true && canRefract
+    const softBend = liquid && distort && wantRefract === 'soft'
+
+    // While the pane is on screen, the page backdrop bends its glow under this pane's rim
+    useEffect(() => {
+        const el = wrapRef.current
+        if (!softBend || !el) return
+        let remove: (() => void) | null = null
+        const observer = new IntersectionObserver((entries) => {
+            const seen = entries.at(-1)?.isIntersecting ?? false
+            if (seen && !remove) {
+                remove = addGlassPane(el, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
+            } else if (!seen && remove) {
+                remove()
+                remove = null
+            }
+        })
+        observer.observe(el)
+        return () => {
+            observer.disconnect()
+            remove?.()
+        }
+    }, [softBend])
 
     useLayoutEffect(() => {
         const el = wrapRef.current
@@ -264,8 +294,8 @@ export function GlassLayers({
                     </filter>
                 </svg>
             )}
-            {/* Clear liquid glass (no `refract`) has no backdrop layer at all: nothing to recompute per frame */}
-            {distort && (!liquid || wantRefract) && (
+            {/* Liquid glass without the filter has no backdrop layer at all: nothing to recompute per frame */}
+            {distort && (!liquid || wantRefract === true) && (
                 <div className={layer} style={{ backdropFilter: backdrop, WebkitBackdropFilter: backdrop }} />
             )}
             <div
@@ -280,7 +310,7 @@ export function GlassLayers({
                         style={{
                             padding: 1,
                             background: light
-                                ? 'linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 65%, rgba(255,255,255,0.3) 100%)'
+                                ? 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.35) 35%, rgba(255,255,255,0.2) 65%, rgba(255,255,255,0.6) 100%)'
                                 : `linear-gradient(135deg, rgba(255,255,255,${rimAlpha}) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 65%, rgba(255,255,255,${rimAlpha / 2}) 100%)`,
                             WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
                             WebkitMaskComposite: 'xor',
