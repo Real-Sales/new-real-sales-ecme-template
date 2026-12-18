@@ -161,7 +161,7 @@ export function GlassLayers({
      * (the nav bar, a few buttons).
      */
     refract?: boolean | 'soft'
-    /** Blur radius in px for plain frosted glass (browsers that cannot bend the backdrop). */
+    /** Blur radius in px for plain frosted glass (panels without `liquid`). */
     blur?: number
     /** Liquid glass: draw the light rim round the edge. Turn off for full-width strips. */
     rim?: boolean
@@ -218,15 +218,14 @@ export function GlassLayers({
     const fringe = LIQUID_GLASS.chromAberration * 2.5
     // A faint glint only: a stronger rim reads as a white border
     const rimAlpha = LIQUID_GLASS.edgeHighlight
-    // Liquid glass is clear: no white tint in dark mode, a trace of one in light mode: more turns the cards milky
-    const frostedTint = liquid
-        ? light
-            ? 'rgba(255,255,255,0.04)'
-            : 'transparent'
-        : light
-          ? 'rgba(255,255,255,0.25)'
-          : 'rgba(255,255,255,0.045)'
-    const frosted = `blur(${blur}px) saturate(150%)`
+    // Liquid glass is clear: no white tint in dark mode, none in light mode either, where any tint turns the cards milky and hides the glow
+    const frostedTint = liquid ? 'transparent' : light ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.045)'
+    // Where the filter cannot run (touch devices, Safari, Firefox), a `refract` panel keeps the same clear look
+    // with the filter's own slight blur, not heavy frosting: the phone nav bar should match the desktop one
+    const frosted =
+        liquid && wantRefract === true
+            ? `blur(${LIQUID_GLASS.blurAmount * MAX_BLUR}px) saturate(${1 + LIQUID_GLASS.saturation})`
+            : `blur(${blur}px) saturate(150%)`
     const backdrop = map ? `url(#${filterId})` : frosted
 
     return (
@@ -310,7 +309,7 @@ export function GlassLayers({
                         style={{
                             padding: 1,
                             background: light
-                                ? 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.35) 35%, rgba(255,255,255,0.2) 65%, rgba(255,255,255,0.6) 100%)'
+                                ? 'linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.2) 35%, rgba(255,255,255,0.1) 65%, rgba(255,255,255,0.5) 100%)'
                                 : `linear-gradient(135deg, rgba(255,255,255,${rimAlpha}) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 65%, rgba(255,255,255,${rimAlpha / 2}) 100%)`,
                             WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
                             WebkitMaskComposite: 'xor',

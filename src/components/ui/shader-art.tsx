@@ -109,8 +109,9 @@ void main() {
   color = mix(color, mix(ink, accent, 0.75), sheen);
   color = mix(color, ink, core * core * mix(0.4, 0.0, light) * field.z);
   color = mix(color, shade, smoothstep(0.35, 1.25, length(uv)) * 0.5);
-  // On a light page the glow is too pale for its bend to show a pane's edge, so the rim also catches light
-  color = mix(color, vec3(1.0), rim * rim * rim * 0.4 * light);
+  // On a light page the glow is too pale for its bend to show a pane's edge, so the rim takes a trace of the
+  // accent, like the green edge of a sheet of glass. Lightening it instead hazes the whole card white
+  color = mix(color, accent, rim * rim * rim * 0.07 * light);
   gl_FragColor = vec4(color + hash(gl_FragCoord.xy + fract(field.x) * 61.0).x / 170.0, 1.0);
 }`;
 
