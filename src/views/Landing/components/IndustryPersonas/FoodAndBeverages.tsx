@@ -755,6 +755,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
             {/* Living backdrop, as on the landing page (fixed, so it also covers the body grey on wide screens) */}
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
+                scrolls
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
                 intensity={t.isLight ? 0.34 : 0.15}
                 ambient={t.isLight ? 0.075 : 0.045}

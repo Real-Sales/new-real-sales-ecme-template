@@ -14,6 +14,13 @@ export type ShaderArtProps = {
   interactive?: boolean;
   /** Holds the current frame. */
   paused?: boolean;
+  /**
+   * For a page-wide backdrop under glass panes (see glass-panes.ts). The field still looks fixed to the
+   * viewport, but its canvas rides along with the page, so the bends drawn under the panes are glued to them
+   * while the browser scrolls. A fixed canvas is only redrawn a frame or two after each scroll step, and the
+   * bends trail behind their cards until the page stops. Needs a positioned parent as tall as the page.
+   */
+  scrolls?: boolean;
   /** CSS colours in place of the tokens: base `--background`, accent `--primary`, ink `--foreground`. */
   colors?: { base?: string; accent?: string; ink?: string };
   className?: string;
@@ -29,7 +36,10 @@ type Scene = NonNullable<ReturnType<typeof buildScene>>;
 const RANGE = { ambient: [0, 1, 0], intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] }; // min, max, default
 /** DPR cap, pixel budget, pull easing (per s), first second of flow, longest frame step (s). */
 const LIMITS = { dpr: 1, ease: 3, frame: 30, pixels: 260_000, start: 80, step: 0.1 };
-const UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "panes", "shapes", "paneCount"];
+/** With `scrolls`: how far the canvas reaches past the top and bottom of the viewport, in viewport heights,
+ * so a fast scroll does not run off its end before the next frame moves it back. */
+const OVERSCAN = 0.3;
+const UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "panes", "shapes", "paneCount", "lift"];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
 /** Gradient noise (fbm) warped through itself twice: slow smoke whose crests glow with the accent. */
@@ -40,7 +50,7 @@ uniform float ambient; // steady wash, so some glow is always in view
 // Glass panes over the field, in canvas pixels. panes: centre, half size;
 // shapes: bevel corner radius, bevel, reach, the pane's own corner radius
 uniform vec4 panes[${PANE_LIMIT}], shapes[${PANE_LIMIT}];
-uniform float paneCount;
+uniform float paneCount, lift; // lift: canvas pixels below the viewport's bottom edge
 vec2 hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
@@ -76,6 +86,7 @@ void main() {
     frag -= n * sign(c) * e * e * (3.0 - 2.0 * e) * shapes[i].z;
     rim = max(rim, e);
   }
+  frag.y -= lift;
   vec2 uv = (frag - 0.5 * view.xy) / min(view.x, view.y), d = uv - view.zw;
   float near = field.w * exp(-dot(d, d) * 5.0), t = field.x * 0.04;
   vec2 p = (uv - d * near * 0.5) * 0.85 / field.y;
@@ -99,7 +110,7 @@ void main() {
   color = mix(color, ink, core * core * mix(0.4, 0.0, light) * field.z);
   color = mix(color, shade, smoothstep(0.35, 1.25, length(uv)) * 0.5);
   // On a light page the glow is too pale for its bend to show a pane's edge, so the rim also catches light
-  color = mix(color, vec3(1.0), rim * rim * 0.6 * light);
+  color = mix(color, vec3(1.0), rim * rim * rim * 0.4 * light);
   gl_FragColor = vec4(color + hash(gl_FragCoord.xy + fract(field.x) * 61.0).x / 170.0, 1.0);
 }`;
 
@@ -194,6 +205,10 @@ class Field {
   private paneCount = 0;
   /** A frame was asked for (new settings, a resize), as opposed to the loop coming round. */
   private dirty = true;
+  /** With `scrolls`: the overscan in CSS px, the tallest viewport seen, and where the canvas was last put. */
+  private margin = 0;
+  private tall = 0;
+  private placed = "";
 
   constructor(env: Env, scene: Scene | null) {
     this.env = env;
@@ -255,6 +270,7 @@ class Field {
       [window, "resize", () => this.see()], // zoom: CSS size changes, device pixels may not
       [root, "pointermove", (event) => this.aim(event as PointerEvent)],
       [root, "pointerleave", () => this.aim(null)],
+      [window, "scroll", () => this.loop()],
       [this.env.canvas, "webglcontextlost", (event) => this.rebuild(event)],
       [this.env.canvas, "webglcontextrestored", (event) => this.rebuild(event)],
     ];
@@ -294,7 +310,34 @@ class Field {
 
   private wake() {
     this.dirty = true;
+    this.loop();
+  }
+
+  private loop() {
     this.frame ||= requestAnimationFrame(this.tick);
+  }
+
+  /** With `scrolls`: puts the canvas back over the viewport, with its overscan above and below. */
+  private place() {
+    const { canvas } = this.env;
+    const track = canvas.parentElement;
+    if (!(this.live?.scrolls && track)) {
+      this.margin = 0;
+      return;
+    }
+    // The tallest viewport so far: a phone's address bar sliding away must not resize the canvas mid-scroll
+    this.tall = Math.max(this.tall, window.innerHeight);
+    const margin = Math.round(this.tall * OVERSCAN);
+    const y = Math.round(-track.getBoundingClientRect().top - margin);
+    const placed = `${this.tall}:${y}`;
+    if (placed === this.placed) {
+      return;
+    }
+    this.placed = placed;
+    this.margin = margin;
+    canvas.style.height = `${this.tall + 2 * margin}px`;
+    canvas.style.transform = `translate3d(0, ${y}px, 0)`;
+    this.box = canvas.getBoundingClientRect();
   }
 
   /** Where the glass panes are over the canvas now, in canvas pixels; true when any has moved. */
@@ -342,11 +385,14 @@ class Field {
 
   private readonly tick = (now: number) => {
     const { live, motion, onScreen, scene } = this;
-    const ready = !!(live && scene && onScreen) && !document.hidden;
+    const ready = !!(live && scene && (onScreen || live.scrolls)) && !document.hidden;
     const running = ready && !(live?.paused || motion.matches);
+    if (ready) {
+      this.place();
+    }
     // Panes that scroll or slide need the bend redrawn in step with them, not at the smoke's own pace
     const moved = ready && this.readPanes();
-    const follow = ready && glassPanes.size > 0;
+    const follow = ready && (glassPanes.size > 0 || !!live?.scrolls);
     if (!(moved || this.dirty) && (!running || (this.last && now - this.last < LIMITS.frame))) {
       this.frame = running || follow ? requestAnimationFrame(this.tick) : 0; // ~30fps is plenty for slow smoke
       return;
@@ -373,9 +419,12 @@ class Field {
     if (canvas.width !== width || canvas.height !== height) {
       Object.assign(canvas, { height, width });
     }
+    // The field is laid out on the viewport; the overscan above and below it is more of the same field
+    const lift = this.box.height ? (this.margin * height) / this.box.height : 0;
     const looks = [within(live, "scale"), within(live, "intensity")];
     gl.viewport(0, 0, width, height);
-    gl.uniform4fv(scene.at.view ?? null, [width, height, pointer.x, pointer.y]);
+    gl.uniform4fv(scene.at.view ?? null, [width, height - 2 * lift, pointer.x, pointer.y]);
+    gl.uniform1f(scene.at.lift ?? null, lift);
     gl.uniform4fv(scene.at.field ?? null, [this.time, ...looks, pull]);
     gl.uniform1f(scene.at.ambient ?? null, within(live, "ambient"));
     gl.uniform4fv(scene.at.panes ?? null, this.panes);
@@ -393,6 +442,7 @@ export function ShaderArt({
   scale,
   interactive = true,
   paused = false,
+  scrolls = false,
   colors,
   className,
   children,
@@ -416,18 +466,38 @@ export function ShaderArt({
   }, []);
 
   useEffect(() => {
-    const live = { accent, ambient, base, ink, intensity, interactive, paused };
+    const live = { accent, ambient, base, ink, intensity, interactive, paused, scrolls };
     fieldRef.current?.update({ ...live, scale, speed });
-  }, [accent, ambient, base, ink, intensity, interactive, paused, scale, speed]);
+  }, [accent, ambient, base, ink, intensity, interactive, paused, scale, scrolls, speed]);
 
   const cssGlow = `radial-gradient(120% 90% at 20% 0%, color-mix(in oklab, ${accent} 30%, transparent), transparent 70%)`;
   const backgroundImage = fallback ? cssGlow : "none";
+  const root = { backgroundColor: base, backgroundImage, contain: "paint" };
+  if (scrolls) {
+    // The root stays where `className` puts it and paints the base colour; the canvas sits in a track as tall
+    // as the page, scrolls with it, and is moved back over the viewport on each frame
+    return (
+      <>
+        <div className={className} data-renderer={fallback ? "css" : "webgl"} data-slot="shader-art" style={root}>
+          {children}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10"
+          hidden={fallback}
+          style={{ contain: "paint", overflow: "clip" }}
+        >
+          <canvas className="absolute top-0 left-0 w-full" ref={canvasRef} style={{ height: "100vh" }} tabIndex={-1} />
+        </div>
+      </>
+    );
+  }
   return (
     <div
       className={className}
       data-renderer={fallback ? "css" : "webgl"}
       data-slot="shader-art"
-      style={{ backgroundColor: base, backgroundImage, contain: "paint" }}
+      style={root}
     >
       <canvas
         aria-hidden="true"

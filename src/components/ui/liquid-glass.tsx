@@ -218,10 +218,10 @@ export function GlassLayers({
     const fringe = LIQUID_GLASS.chromAberration * 2.5
     // A faint glint only: a stronger rim reads as a white border
     const rimAlpha = LIQUID_GLASS.edgeHighlight
-    // Liquid glass is clear: no white tint in dark mode, a light one in light mode so cards still read on white
+    // Liquid glass is clear: no white tint in dark mode, a trace of one in light mode: more turns the cards milky
     const frostedTint = liquid
         ? light
-            ? 'rgba(255,255,255,0.12)'
+            ? 'rgba(255,255,255,0.04)'
             : 'transparent'
         : light
           ? 'rgba(255,255,255,0.25)'

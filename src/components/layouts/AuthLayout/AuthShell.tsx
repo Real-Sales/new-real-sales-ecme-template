@@ -58,6 +58,7 @@ export function AuthPage({ children, className = '' }: { children: ReactNode; cl
             <style>{AUTH_CSS}</style>
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
+                scrolls
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
                 // Same strength as the signed-in app
                 intensity={t.isLight ? 0.36 : 0.16}

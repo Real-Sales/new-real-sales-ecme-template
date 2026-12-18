@@ -99,6 +99,7 @@ function BookDemoContent({ mode, toggleMode }: { mode: Mode; toggleMode: () => v
             {/* Living backdrop, as on the landing page */}
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
+                scrolls
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
                 intensity={t.isLight ? 0.34 : 0.15}
                 ambient={t.isLight ? 0.075 : 0.045}
