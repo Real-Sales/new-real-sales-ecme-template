@@ -233,6 +233,7 @@ const SpotlightCard = ({
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       pointer.active = true;
+      if (!state.visible) return;
       if (state.presence > 0 || settingsRef.current.proximity > 0 || root.contains(event.target as Node | null)) wake();
     };
     const onOut = (event: PointerEvent) => {
@@ -264,7 +265,8 @@ const SpotlightCard = ({
       wake();
     };
     const onScroll = () => {
-      if (pointer.active || state.presence > 0) wake();
+      // Changed locally: not for a card that is off screen
+      if (state.visible && (pointer.active || state.presence > 0)) wake();
     };
 
     const observer = new IntersectionObserver(entries => {

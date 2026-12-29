@@ -131,7 +131,7 @@ const AccordionItem = ({
                                         {!scenario.is_completed && scenario.days_remaining !== undefined && (
                                             <div className="absolute top-0 right-0 z-10">
                                                 <div className={classNames(
-                                                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold whitespace-nowrap",
+                                                    "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap",
                                                     scenario.days_remaining <= 0 
                                                         ? "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400"
                                                         : scenario.days_remaining <= 2

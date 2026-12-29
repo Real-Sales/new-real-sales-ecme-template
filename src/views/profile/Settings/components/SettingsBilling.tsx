@@ -174,7 +174,7 @@ const SettingsBilling = () => {
                                     <h6 className="font-bold">
                                         {planDisplayTitle(subscription)}
                                     </h6>
-                                    <Tag className="bg-success-subtle text-success rounded-md border-0">
+                                    <Tag className="bg-success-subtle text-success rounded-full border-0">
                                         <span className="capitalize">
                                             {activeUserSubscription.status_active
                                                 ? 'active'

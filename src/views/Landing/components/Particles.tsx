@@ -1,4 +1,5 @@
 import { useEffect, useRef, type FC } from 'react'
+import { cancelFrame, nextSlowFrame, warmProgram } from '@/utils/frameBudget'
 import { Renderer, Camera, Geometry, Program, Mesh } from 'ogl'
 
 interface ParticlesProps {
@@ -209,7 +210,10 @@ const Particles: FC<ParticlesProps> = ({
             color: { size: 3, data: colors },
         })
 
-        const program = new Program(gl, {
+        let program: Program | null = null
+        let particles: Mesh | null = null
+        const build = () => {
+        program = new Program(gl, {
             vertex,
             fragment,
             uniforms: {
@@ -224,24 +228,34 @@ const Particles: FC<ParticlesProps> = ({
             depthTest: false,
         })
 
-        const particles = new Mesh(gl, { mode: gl.POINTS, geometry, program })
+        particles = new Mesh(gl, { mode: gl.POINTS, geometry, program })
+        lastTime = performance.now()
+        frame = requestAnimationFrame(update)
+        }
 
-        let animationFrameId = 0
-        let lastTime = performance.now()
+        let frame = 0
+        let pending: ReturnType<typeof nextSlowFrame> | null = null
+        let lastTime = 0
         let elapsed = 0
 
         // Skip drawing while scrolled off screen
         let visible = true
         const visibility = new IntersectionObserver(([entry]) => {
-            visible = entry.isIntersecting
+            const seen = entry.isIntersecting
+            if (seen && !visible && particles) {
+                lastTime = performance.now()
+                cancelFrame(pending)
+                pending = nextSlowFrame(update)
+            }
+            visible = seen
         })
         visibility.observe(container)
 
         const update = (t: number) => {
-            animationFrameId = requestAnimationFrame(update)
+            if (!visible || !program || !particles) return
+            pending = nextSlowFrame(update)
             const delta = t - lastTime
             lastTime = t
-            if (!visible) return
             elapsed += delta * speed
 
             program.uniforms.uTime.value = elapsed * 0.001
@@ -257,20 +271,22 @@ const Particles: FC<ParticlesProps> = ({
             if (!disableRotation) {
                 particles.rotation.x = Math.sin(elapsed * 0.0002) * 0.1
                 particles.rotation.y = Math.cos(elapsed * 0.0005) * 0.15
-                particles.rotation.z += 0.01 * speed
+                particles.rotation.z += 0.01 * speed * (delta / 16.7)
             }
 
             renderer.render({ scene: particles, camera })
         }
 
-        animationFrameId = requestAnimationFrame(update)
+        const cancelBuild = warmProgram(gl, vertex, fragment, build)
 
         return () => {
             window.removeEventListener('resize', resize)
             if (moveParticlesOnHover) {
                 container.removeEventListener('mousemove', handleMouseMove)
             }
-            cancelAnimationFrame(animationFrameId)
+            cancelBuild()
+            cancelAnimationFrame(frame)
+            cancelFrame(pending)
             visibility.disconnect()
             if (container.contains(gl.canvas)) {
                 container.removeChild(gl.canvas)

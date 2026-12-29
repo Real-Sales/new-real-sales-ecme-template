@@ -95,13 +95,17 @@ export const GlassPanel = ({
     className,
     innerClassName,
     padding = 'p-1.5',
+    flat = false,
 }: {
     children: ReactNode
     className?: string
     innerClassName?: string
     padding?: string
+    /** For panels that never stop moving: the aurora does not bend under them. */
+    flat?: boolean
 }) => (
     <div
+        data-glass-flat={flat ? '' : undefined}
         className={classNames(
             // Same clear glass as every other card in the app
             'relative rounded-[1.75rem] border app-liquid-dark',

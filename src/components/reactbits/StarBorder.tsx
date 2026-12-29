@@ -1,5 +1,6 @@
 'use client';
 
+import { cancelFrame, isLite, nextSlowFrame } from '@/utils/frameBudget';
 import React, { useEffect, useRef } from 'react';
 
 export type StarBorderTheme = 'dark' | 'light';
@@ -273,6 +274,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
     const dust: Mote[] = [];
     const colors = { key: '', head: WHITE, tail: WHITE };
     let raf = 0;
+    let pending: ReturnType<typeof nextSlowFrame> | null = null;
     let last = performance.now();
     let alive = true;
 
@@ -546,11 +548,16 @@ const StarBorder = <T extends React.ElementType = 'button'>({
         dust.length > 0;
       const moving = Math.abs(state.motion) > 0.05 || cruise !== 0 || state.lap >= 0;
       const showing = state.reveal > 0.002 || revealTarget > 0;
-      if (state.visible && (settling || (moving && showing) || state.hovered)) raf = requestAnimationFrame(frame);
+      if (state.visible && (settling || (moving && showing) || state.hovered)) {
+        // Changed locally: half the rate on a slow device, unless the pointer is on the button
+        if (isLite() && !state.hovered && !settling) pending = nextSlowFrame(frame);
+        else raf = requestAnimationFrame(frame);
+      }
     };
 
     const wake = () => {
       if (raf || !alive || !state.visible) return;
+      cancelFrame(pending);
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
@@ -616,6 +623,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
       alive = false;
       wakeRef.current = null;
       cancelAnimationFrame(raf);
+      cancelFrame(pending);
       resizeObserver.disconnect();
       visibility.disconnect();
       root.removeEventListener('pointerenter', onEnter);

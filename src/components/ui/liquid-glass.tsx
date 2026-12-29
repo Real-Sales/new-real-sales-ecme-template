@@ -1,5 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { addGlassPane } from './glass-panes'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isLite, onLite } from '@/utils/frameBudget'
+import { addGlassPane, watchPane } from './glass-panes'
 
 /* ---------------------------------------------------------------------------------------------------------
  * Liquid glass.
@@ -171,7 +172,8 @@ export function GlassLayers({
     const filterId = `lg${useId().replace(/[^a-zA-Z0-9]/g, '')}`
     const [box, setBox] = useState<Box | null>(null)
     const wantRefract = refractProp ?? (liquid ? 'soft' : false)
-    const refract = liquid && distort && wantRefract === true && canRefract
+    const lite = useSyncExternalStore(onLite, isLite)
+    const refract = liquid && distort && wantRefract === true && canRefract && !lite
     const softBend = liquid && distort && wantRefract === 'soft'
 
     // While the pane is on screen, the page backdrop bends its glow under this pane's rim
@@ -179,8 +181,7 @@ export function GlassLayers({
         const el = wrapRef.current
         if (!softBend || !el) return
         let remove: (() => void) | null = null
-        const observer = new IntersectionObserver((entries) => {
-            const seen = entries.at(-1)?.isIntersecting ?? false
+        const unwatch = watchPane(el, (seen) => {
             if (seen && !remove) {
                 remove = addGlassPane(el, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
             } else if (!seen && remove) {
@@ -188,9 +189,8 @@ export function GlassLayers({
                 remove = null
             }
         })
-        observer.observe(el)
         return () => {
-            observer.disconnect()
+            unwatch()
             remove?.()
         }
     }, [softBend])

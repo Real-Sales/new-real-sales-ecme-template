@@ -291,7 +291,7 @@ const MemberList = () => {
                                 {teams.map((t) => (
                                     <span
                                         key={t.team_id}
-                                        className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
+                                        className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
                                         title={
                                             t.sales_division_name
                                                 ? `${t.team_name} · ${t.sales_division_name}`
@@ -329,7 +329,7 @@ const MemberList = () => {
                             {divisions.map((d) => (
                                 <span
                                     key={d.id}
-                                    className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
+                                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
                                 >
                                     {d.name}
                                 </span>

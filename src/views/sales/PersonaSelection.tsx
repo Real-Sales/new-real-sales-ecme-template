@@ -690,7 +690,7 @@ const PersonaSelection = () => {
                                     {sessionData?.continueFromSessionId && sessionData?.mode ? (
                                         <>
                                             Continuing your{' '}
-                                            <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary dark:bg-primary/15">
+                                            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary dark:bg-primary/15">
                                                 {sessionData.mode}
                                             </span>{' '}
                                             session. Tap a persona to start.

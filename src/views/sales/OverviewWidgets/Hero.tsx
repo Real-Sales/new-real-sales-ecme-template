@@ -38,24 +38,22 @@ const FloatCard = ({
     const reduce = useReducedMotion()
     return (
         <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{
-                opacity: 1,
-                y: reduce ? 0 : [0, -floatOffset, 0],
-            }}
-            transition={{
-                opacity: { duration: 0.7, delay, ease: EASE_OUT },
-                y: reduce
-                    ? { duration: 0 }
-                    : {
-                          duration: 5 + delay,
-                          repeat: Infinity,
-                          ease: 'easeInOut',
-                          delay,
-                      },
-            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.7, delay, ease: EASE_OUT }}
         >
-            <GlassPanel padding="p-1" className="shadow-sm">
+            {/* The endless bob is a CSS animation: the browser runs it without script on every frame */}
+            <div
+                className={reduce ? undefined : 'animate-app-float'}
+                style={
+                    {
+                        '--float': `${floatOffset}px`,
+                        '--duration': `${5 + delay}s`,
+                        '--delay': `${delay}s`,
+                    } as React.CSSProperties
+                }
+            >
+            <GlassPanel flat padding="p-1" className="shadow-sm">
                 <div className="flex items-center gap-3 px-4 py-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                         {icon}
@@ -70,6 +68,7 @@ const FloatCard = ({
                     </div>
                 </div>
             </GlassPanel>
+            </div>
         </motion.div>
     )
 }
@@ -91,7 +90,7 @@ const Hero = ({ data }: { data: OverviewData }) => {
         >
             {/* Same glass card as the landing page's closing card. Dark: near-clear tint (the default read as
                 milky on a card this large). Light: the landing's white glass tint. */}
-            <GlassLayers light={isLight} tint={isLight ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.006)'} />
+            <GlassLayers liquid light={isLight} tint={isLight ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.006)'} />
             <div
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0 left-0 right-0 z-10 h-px opacity-50"
@@ -102,15 +101,13 @@ const Hero = ({ data }: { data: OverviewData }) => {
             />
             {/* Ambient gradient field - single green accent, GPU-safe transform/opacity only */}
             <div className="absolute inset-0" aria-hidden="true">
-                <motion.div
-                    className="absolute -left-24 -top-32 h-[26rem] w-[26rem] rounded-full bg-primary/15 blur-3xl"
-                    animate={{ opacity: [0.5, 0.8, 0.5], scale: [1, 1.08, 1] }}
-                    transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+                <div
+                    className="app-glow animate-app-breathe absolute -left-24 -top-32 h-[26rem] w-[26rem] [--glow:color-mix(in_oklab,var(--color-primary)_15%,transparent)]"
+                    style={{ '--o1': 0.5, '--o2': 0.8, '--s1': 1, '--s2': 1.08, '--duration': '10s' } as React.CSSProperties}
                 />
-                <motion.div
-                    className="absolute right-[-10rem] top-1/3 h-[22rem] w-[22rem] rounded-full bg-primary-mild/10 blur-3xl"
-                    animate={{ opacity: [0.4, 0.7, 0.4], scale: [1.05, 1, 1.05] }}
-                    transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+                <div
+                    className="app-glow animate-app-breathe absolute right-[-10rem] top-1/3 h-[22rem] w-[22rem] [--glow:color-mix(in_oklab,var(--color-primary-mild)_10%,transparent)]"
+                    style={{ '--o1': 0.4, '--o2': 0.7, '--s1': 1.05, '--s2': 1, '--duration': '12s', '--delay': '1s' } as React.CSSProperties}
                 />
                 {/* Dot grid, fading out from the centre */}
                 <div

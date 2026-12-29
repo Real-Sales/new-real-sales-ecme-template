@@ -14,14 +14,14 @@ export function useAuthTheme(): LandingTheme {
     return useMemo(() => getLandingTheme(mode), [mode])
 }
 
-/** Form controls inside the shell: frosted-glass fields and the landing accent, in place of the flat greys. */
+/** Form controls inside the shell: glassy fields and the landing accent, in place of the flat greys.
+ * The fields have no backdrop blur: only the backdrop's own soft smoke is behind them, so blurring it changed
+ * nothing to look at, but had to be redone for every field on every frame. */
 const AUTH_CSS = `
 .auth-premium { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 .auth-premium .input:not(.input-invalid) {
     background-color: var(--auth-field);
     border-color: var(--auth-line);
-    -webkit-backdrop-filter: blur(10px) saturate(150%);
-    backdrop-filter: blur(10px) saturate(150%);
     box-shadow: inset 0 1px 0 var(--auth-sheen);
 }
 .auth-premium .input:not(.input-invalid):focus,
@@ -33,8 +33,6 @@ const AUTH_CSS = `
 .auth-premium .select__control, .auth-premium .select-control {
     background-color: var(--auth-field);
     border-color: var(--auth-line);
-    -webkit-backdrop-filter: blur(10px) saturate(150%);
-    backdrop-filter: blur(10px) saturate(150%);
     box-shadow: inset 0 1px 0 var(--auth-sheen);
 }
 `
@@ -60,9 +58,9 @@ export function AuthPage({ children, className = '' }: { children: ReactNode; cl
                 className="pointer-events-none fixed inset-0 -z-10"
                 scrolls
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
-                // Same strength as the signed-in app
-                intensity={t.isLight ? 0.36 : 0.16}
-                ambient={t.isLight ? 0.08 : 0.05}
+                // Calmer than the landing page: the form is the subject here
+                intensity={t.isLight ? 0.2 : 0.09}
+                ambient={t.isLight ? 0.045 : 0.028}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}

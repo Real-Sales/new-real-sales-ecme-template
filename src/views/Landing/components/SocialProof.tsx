@@ -1,6 +1,6 @@
 import { glassCard } from '../landingTheme'
 import { GlassLayers } from '@/components/ui/liquid-glass'
-import { motion, useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from 'framer-motion'
 import classNames from '@/utils/classNames'
 import { Marquee } from '@/components/magicui/Marquee'
 import { useLandingTheme } from '../LandingThemeProvider'
@@ -190,15 +190,7 @@ const SocialProof = () => {
                     {/* Full width, no fade mask, no opacity: either would hide the page from the pills' liquid glass */}
                     <div className="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden py-1">
                         <div className="flex gap-8 items-center">
-                            <motion.div
-                                className="flex gap-8 items-center shrink-0"
-                                animate={shouldReduceMotion ? { x: 0 } : { x: ['0%', '-50%'] }}
-                                transition={
-                                    shouldReduceMotion
-                                        ? { duration: 0.01 }
-                                        : { duration: 22, repeat: Infinity, ease: 'linear' }
-                                }
-                            >
+                            <div className="animate-slide-half flex gap-8 items-center shrink-0">
                                 {[...integrationNames, ...integrationNames].map((name, i) => (
                                     <div
                                         key={i}
@@ -209,7 +201,7 @@ const SocialProof = () => {
                                         {name}
                                     </div>
                                 ))}
-                            </motion.div>
+                            </div>
                         </div>
                     </div>
                 </div>

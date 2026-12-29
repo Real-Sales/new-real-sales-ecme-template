@@ -1,6 +1,5 @@
-import { useEffect } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import Lenis from 'lenis'
 import SalesWanaHero from './components/SalesWanaHero'
 import NavigationBar from './components/NavigationBar'
 import LandingNavSentinel from './components/LandingNavSentinel'
@@ -20,7 +19,9 @@ import { LandingThemeProvider } from './LandingThemeProvider'
 import { useLandingTheme } from './LandingThemeProvider'
 import { useAppDispatch } from '@/store'
 import { setSchema } from '@/store/slices/theme/themeSlice'
-import { getLandingNavScrollOffset, scrollToLandingSection, setLenis } from './smoothScroll'
+import { getLandingNavScrollOffset, scrollToLandingSection, startSmoothScroll } from './smoothScroll'
+import useOffscreenPause from './useOffscreenPause'
+import { watchScrollSpeed } from '@/utils/frameBudget'
 import Seo from '@/components/shared/Seo'
 import ShaderArt from '@/components/ui/shader-art'
 import {
@@ -37,11 +38,46 @@ type LandingContentProps = {
     toggleMode: () => void
 }
 
+/** Everything under the hero, in order. */
+const SECTIONS = [
+    ProductTour,
+    FeatureGrid,
+    VideoSection,
+    IndustriesTeaser,
+    DashboardSection,
+    SocialProof,
+    PricingSection,
+    FAQSection,
+    FinalCTA,
+    LandingFooter,
+]
+
+/** How many sections come with the first render: all of them when the address points at one (`/#pricing`). */
+const sectionsAtFirst = () => (window.location.hash ? SECTIONS.length : 0)
+
 const LandingContent = ({ mode, toggleMode }: LandingContentProps) => {
     const t = useLandingTheme()
+    const mainRef = useRef<HTMLElement>(null)
+    const [mounted, setMounted] = useState(sectionsAtFirst)
+    const complete = mounted >= SECTIONS.length
+    useOffscreenPause(mainRef, mounted)
+
+    // The rest of the page is built a section at a time, whenever the browser has a moment to spare. All at
+    // once it blocks a slow device for a second or more, just as the hero makes its entrance
+    useEffect(() => {
+        if (complete) return
+        const add = () => startTransition(() => setMounted((count) => count + 1))
+        if (!window.requestIdleCallback) {
+            const timer = window.setTimeout(add, 60)
+            return () => window.clearTimeout(timer)
+        }
+        const idle = window.requestIdleCallback(add, { timeout: 400 })
+        return () => window.cancelIdleCallback(idle)
+    }, [mounted, complete])
 
     return (
         <main
+            ref={mainRef}
             className="relative isolate overflow-x-clip w-full min-h-screen transition-colors duration-300"
             style={{
                 backgroundColor: t.bg,
@@ -55,8 +91,8 @@ const LandingContent = ({ mode, toggleMode }: LandingContentProps) => {
                 className="pointer-events-none fixed inset-0 -z-10"
                 scrolls
                 colors={{ base: t.bg, accent: t.accent, ink: t.text }}
-                intensity={t.isLight ? 0.34 : 0.15}
-                ambient={t.isLight ? 0.075 : 0.045}
+                intensity={t.isLight ? 0.27 : 0.115}
+                ambient={t.isLight ? 0.06 : 0.035}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}
@@ -64,16 +100,11 @@ const LandingContent = ({ mode, toggleMode }: LandingContentProps) => {
             <LandingNavSentinel />
             <NavigationBar mode={mode} toggleMode={toggleMode} />
             <SalesWanaHero />
-            <ProductTour />
-            <FeatureGrid />
-            <VideoSection />
-            <IndustriesTeaser />
-            <DashboardSection />
-            <SocialProof />
-            <PricingSection />
-            <FAQSection />
-            <FinalCTA />
-            <LandingFooter />
+            {SECTIONS.slice(0, mounted).map((Section, i) => (
+                <Section key={i} />
+            ))}
+            {/* Holds the page's length meanwhile, so a refresh further down returns to the same place */}
+            {!complete && <div aria-hidden="true" style={{ height: '1000vh' }} />}
         </main>
     )
 }
@@ -121,29 +152,10 @@ const Landing = () => {
         const isTouch = window.matchMedia('(pointer: coarse)').matches
         if (prefersReducedMotion || isTouch) return
 
-        const lenis = new Lenis({
-            duration: 1.15,
-            easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-            smoothWheel: true,
-            wheelMultiplier: 1,
-            touchMultiplier: 1.5,
-        })
-
-        setLenis(lenis)
-
-        let rafId = 0
-        const raf = (time: number) => {
-            lenis.raf(time)
-            rafId = requestAnimationFrame(raf)
-        }
-        rafId = requestAnimationFrame(raf)
-
-        return () => {
-            cancelAnimationFrame(rafId)
-            setLenis(null)
-            lenis.destroy()
-        }
+        return startSmoothScroll()
     }, [])
+
+    useEffect(() => watchScrollSpeed(), [])
 
     const pageSeo =
         location.pathname === '/' ? seoPages.home : seoPages.landing

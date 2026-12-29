@@ -9,6 +9,7 @@ import {
 import type { Meta } from '@/@types/routes'
 import { motion, AnimatePresence, useSpring, useMotionValue } from 'framer-motion'
 import Lenis from 'lenis'
+import { keepRootClasses } from '../../smoothScroll'
 import { gsap } from 'gsap'
 import personaIntros from '../../../../../persona_intros/index.json'
 import useDarkMode from '@/utils/hooks/useDarkMode'
@@ -728,6 +729,7 @@ function FoodAndBeverages<T extends Meta>(_props: T): JSX.Element {
             wheelMultiplier: 1,
             touchMultiplier: 1.5,
         })
+        keepRootClasses(lenis)
 
         let rafId = 0
         const raf = (time: number) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Renderer, Program, Mesh, Color, Triangle } from 'ogl'
 
+import { cancelFrame, nextSlowFrame, warmProgram } from '@/utils/frameBudget'
 import './Aurora.css'
 
 const VERT = `#version 300 es
@@ -19,6 +20,7 @@ uniform vec3 uColorStops[3];
 uniform vec2 uResolution;
 uniform float uBlend;
 uniform float uLightMode;
+uniform float uFade; // height of the fade-out at the bottom, as a share of the canvas
 
 out vec4 fragColor;
 
@@ -87,6 +89,7 @@ struct ColorStop {
 
 void main() {
   vec2 uv = gl_FragCoord.xy / uResolution;
+  float fade = uFade > 0.0 ? clamp(uv.y / uFade, 0.0, 1.0) : 1.0;
 
   ColorStop colors[3];
   colors[0] = ColorStop(uColorStops[0], 0.0);
@@ -106,13 +109,13 @@ void main() {
     glow = pow(glow, 1.8) * 0.22;
     float auroraAlpha = smoothstep(0.02, 0.35, glow) * uBlend;
     vec3 auroraColor = rampColor * glow;
-    fragColor = vec4(auroraColor * auroraAlpha, auroraAlpha);
+    fragColor = vec4(auroraColor * auroraAlpha, auroraAlpha) * fade;
   } else {
     float intensity = 0.6 * height;
     float midPoint = 0.20;
     float auroraAlpha = smoothstep(midPoint - uBlend * 0.5, midPoint + uBlend * 0.5, intensity);
     vec3 auroraColor = intensity * rampColor;
-    fragColor = vec4(auroraColor * auroraAlpha, auroraAlpha);
+    fragColor = vec4(auroraColor * auroraAlpha, auroraAlpha) * fade;
   }
 }
 `
@@ -124,6 +127,8 @@ interface AuroraProps {
     lightMode?: boolean
     time?: number
     speed?: number
+    /** Fades the bottom out over this share of the height (0 to 1). A CSS mask would do the same, but has to be redone on every frame. */
+    fade?: number
     className?: string
 }
 
@@ -133,6 +138,7 @@ export default function Aurora(props: AuroraProps) {
         amplitude = 1.0,
         blend = 0.5,
         lightMode = false,
+        fade = 0,
         className,
     } = props
 
@@ -147,7 +153,9 @@ export default function Aurora(props: AuroraProps) {
         const renderer = new Renderer({
             alpha: true,
             premultipliedAlpha: true,
-            antialias: true,
+            antialias: false,
+            // The glow has no detail to lose: a quarter of the resolution looks the same
+            dpr: 0.25,
         })
         const gl = renderer.gl
 
@@ -161,12 +169,12 @@ export default function Aurora(props: AuroraProps) {
 
         let program: Program | undefined
 
-        function resize() {
+        const resize = () => {
             const width = ctn.offsetWidth
             const height = ctn.offsetHeight
             renderer.setSize(width, height)
             if (program) {
-                program.uniforms.uResolution.value = [width, height]
+                program.uniforms.uResolution.value = [gl.canvas.width, gl.canvas.height]
             }
         }
         window.addEventListener('resize', resize)
@@ -181,6 +189,8 @@ export default function Aurora(props: AuroraProps) {
             return [c.r, c.g, c.b]
         })
 
+        let mesh: Mesh | null = null
+        const build = () => {
         program = new Program(gl, {
             vertex: VERT,
             fragment: FRAG,
@@ -188,26 +198,36 @@ export default function Aurora(props: AuroraProps) {
                 uTime: { value: 0 },
                 uAmplitude: { value: amplitude },
                 uColorStops: { value: colorStopsArray },
-                uResolution: { value: [ctn.offsetWidth, ctn.offsetHeight] },
+                uResolution: { value: [1, 1] },
+                uFade: { value: fade },
                 uBlend: { value: blend },
                 uLightMode: { value: lightMode ? 1 : 0 },
             },
         })
 
-        const mesh = new Mesh(gl, { geometry, program })
+        mesh = new Mesh(gl, { geometry, program })
         ctn.appendChild(gl.canvas)
+        resize()
+        frame = requestAnimationFrame(update)
+        }
 
-        let animateId = 0
+        let frame = 0
+        let pending: ReturnType<typeof nextSlowFrame> | null = null
         // Skip drawing while scrolled off screen
         let visible = true
         const visibility = new IntersectionObserver(([entry]) => {
-            visible = entry.isIntersecting
+            const seen = entry.isIntersecting
+            if (seen && !visible && mesh) {
+                cancelFrame(pending)
+                pending = nextSlowFrame(update)
+            }
+            visible = seen
         })
         visibility.observe(ctn)
         const update = (t: number) => {
-            animateId = requestAnimationFrame(update)
             const { time = t * 0.01, speed = 1.0 } = propsRef.current
-            if (!program || !visible) return
+            if (!program || !mesh || !visible) return
+            pending = nextSlowFrame(update)
 
             program.uniforms.uTime.value = time * speed * 0.1
             program.uniforms.uAmplitude.value = propsRef.current.amplitude ?? 1.0
@@ -220,12 +240,12 @@ export default function Aurora(props: AuroraProps) {
             })
             renderer.render({ scene: mesh })
         }
-        animateId = requestAnimationFrame(update)
-
-        resize()
+        const cancelBuild = warmProgram(gl, VERT, FRAG, build)
 
         return () => {
-            cancelAnimationFrame(animateId)
+            cancelBuild()
+            cancelAnimationFrame(frame)
+            cancelFrame(pending)
             visibility.disconnect()
             window.removeEventListener('resize', resize)
             if (gl.canvas.parentNode === ctn) {
@@ -233,7 +253,7 @@ export default function Aurora(props: AuroraProps) {
             }
             gl.getExtension('WEBGL_lose_context')?.loseContext()
         }
-    }, [amplitude, blend, colorStops, lightMode])
+    }, [amplitude, blend, colorStops, fade, lightMode])
 
     return <div ref={ctnDom} className={`aurora-container ${className ?? ''}`.trim()} />
 }

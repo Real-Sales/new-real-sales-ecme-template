@@ -188,7 +188,8 @@ export function ParallaxBlock({
 
 /** A layer inside a parallax wrapper that moves by `depth` times the wrapper's own offset, on top of it.
  * A small negative depth makes the content lag behind its card, so the card reads as a pane of glass with
- * the content sitting behind it. Does nothing outside a parallax wrapper or with reduced motion. */
+ * the content sitting behind it. It needs a compositor layer of its own (`will-change`): without one the whole
+ * card is repainted on every scroll step. Does nothing outside a parallax wrapper or with reduced motion. */
 export function ParallaxLayer({
     children,
     className,
@@ -203,7 +204,7 @@ export function ParallaxLayer({
     const shouldReduceMotion = useReducedMotion()
     const y = useTransform(parent ?? still, (v) => v * depth)
     return (
-        <motion.div className={className} style={parent && !shouldReduceMotion ? { y } : undefined}>
+        <motion.div className={className} style={parent && !shouldReduceMotion ? { y, willChange: 'transform' } : undefined}>
             {children}
         </motion.div>
     )

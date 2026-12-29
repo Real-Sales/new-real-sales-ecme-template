@@ -67,12 +67,15 @@ const WorkflowSection = () => {
                         <div className="hidden lg:flex items-center gap-3 mt-12">
                             <div className="flex gap-1.5">
                                 {[0, 1, 2].map((i) => (
-                                    <motion.div
+                                    <div
                                         key={i}
-                                        className="w-1.5 h-1.5 rounded-full"
-                                        style={{ backgroundColor: t.accent }}
-                                        animate={{ opacity: [0.3, 1, 0.3] }}
-                                        transition={{ duration: 1.6, delay: i * 0.3, repeat: Infinity }}
+                                        className="animate-status-dot w-1.5 h-1.5 rounded-full"
+                                        style={{
+                                            backgroundColor: t.accent,
+                                            animationDuration: '1.6s',
+                                            // Half a turn back: these start dim
+                                            animationDelay: `${i * 0.3 - 0.8}s`,
+                                        }}
                                     />
                                 ))}
                             </div>

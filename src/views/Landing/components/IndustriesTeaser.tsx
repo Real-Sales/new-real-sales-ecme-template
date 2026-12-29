@@ -9,6 +9,7 @@ import type { LandingTheme } from '../landingTheme'
 import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
 import { SectionBadge, SectionHeading, SectionDesc, ParallaxBlock, useSmoothParallax } from './landingUi'
 import personaIntros from '../../../../persona_intros/index.json'
+import { VOICE_COLORS } from '@/utils/personaVoice'
 
 // Stable persona subset for the teaser card
 // Personas whose stored photo can't be downloaded; they are left out of the teaser so no avatar falls back to initials
@@ -17,15 +18,8 @@ const NO_PHOTO = new Set([
     '93dbb4e7-5729-4919-9b28-e457cf3a153d', // Michela Spices
     'b17417d5-f26c-457c-98ae-355bab7ff8e8', // Ryan Blender
 ])
-// Each persona has its own voice colour: the orb, the selected row and the play button all take it.
-// `rgb` is the base colour as channels, for translucent tints.
-const VOICE_COLORS = [
-    { color: '#2852f5', highlight: '#7ec9ff', rgb: '40,82,245' },   // blue
-    { color: '#0c9f58', highlight: '#9af5c6', rgb: '12,175,96' },   // emerald
-    { color: '#e0790b', highlight: '#ffdc8a', rgb: '240,140,20' },  // amber
-    { color: '#7c3aed', highlight: '#d9b8ff', rgb: '140,82,255' },  // violet
-    { color: '#e11d5a', highlight: '#ffb0c4', rgb: '240,60,110' },  // rose
-]
+// Each persona has its own voice colour, the next of VOICE_COLORS in turn: the orb, the selected row and the play
+// button all take it. The signed-in app gives the same personas the same colours (see utils/personaVoice)
 const PREVIEW_PERSONAS = personaIntros.personas
     .filter(p => !NO_PHOTO.has(p.persona_id))
     .slice(0, 8)
@@ -491,11 +485,9 @@ const IndustryCard = ({ navigate, t }: { navigate: (path: string) => void; t: La
                             className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold"
                             style={{ background: 'rgba(12,175,96,0.1)', border: '1px solid rgba(12,175,96,0.2)', color: '#0CAF60' }}
                         >
-                            <motion.span
-                                className="w-1.5 h-1.5 rounded-full"
+                            <span
+                                className="animate-status-dot w-1.5 h-1.5 rounded-full"
                                 style={{ background: '#0CAF60' }}
-                                animate={{ opacity: [1, 0.3, 1] }}
-                                transition={{ duration: 2, repeat: Infinity }}
                             />
                             Live
                         </div>

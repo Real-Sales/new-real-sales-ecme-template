@@ -1,3 +1,4 @@
+import { cancelFrame, nextSlowFrame, whenLinked } from '@/utils/frameBudget';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 type Origin = 'top-center' | 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'right' | 'left';
@@ -22,6 +23,8 @@ export interface SideRaysProps {
   intro?: boolean;
   lightMode?: boolean;
   opacity?: number;
+  /** Added locally: fades the bottom out over this share of the height (0 to 1), in place of a CSS mask. */
+  fade?: number;
   maxDevicePixelRatio?: number;
   className?: string;
   style?: CSSProperties;
@@ -53,6 +56,7 @@ interface Settings {
   intro: boolean;
   light: boolean;
   opacity: number;
+  fade: number;
   maxRatio: number;
 }
 
@@ -103,6 +107,7 @@ uniform vec3 uFrame;
 uniform float uAim;
 uniform vec3 uFocus;
 uniform float uSway;
+uniform float uFade; // added locally: height of the fade-out at the bottom, as a share of the canvas
 out vec4 fragColor;
 
 float hash(vec2 p) {
@@ -153,6 +158,7 @@ float motes(vec2 p, float cell, float t, float seed) {
 }
 
 void main() {
+  float fade = uFade > 0.0 ? clamp(gl_FragCoord.y / uResolution.y / uFade, 0.0, 1.0) : 1.0;
   float aspect = uResolution.x / uResolution.y;
   vec2 q = (gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y;
   if (uFrame.x > 0.5) q.x = -q.x;
@@ -187,7 +193,7 @@ void main() {
   if (uLight > 0.5) {
     vec3 ink = pow(light / max(peak, 1e-4), vec3(2.0)) * 0.75;
     float alpha = clamp(pow(1.0 - exp(-peak * 2.6), 2.5) * 0.9 * uOpacity + grain, 0.0, 1.0);
-    fragColor = vec4(pow(ink, vec3(1.0 / 2.2)) * alpha, alpha);
+    fragColor = vec4(pow(ink, vec3(1.0 / 2.2)) * alpha, alpha) * fade;
     return;
   }
   float mapped = 1.0 - exp(-peak);
@@ -196,7 +202,7 @@ void main() {
   vec3 shown = clamp(tone * uOpacity, 0.0, 1.0);
   float alpha = max(shown.r, max(shown.g, shown.b));
   vec3 color = clamp(shown * alpha + grain, 0.0, 1.0);
-  fragColor = vec4(min(color, vec3(alpha)), alpha);
+  fragColor = vec4(min(color, vec3(alpha)), alpha) * fade;
 }`;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -228,15 +234,12 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   if (!shader) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.error(gl.getShaderInfoLog(shader));
-    gl.deleteShader(shader);
-    return null;
-  }
   return shader;
 };
 
-const link = (gl: WebGL2RenderingContext): Program | null => {
+// Changed locally: compiling and reading the result are separate steps, so the shaders can compile in the
+// background instead of freezing the page while it loads
+const startLink = (gl: WebGL2RenderingContext): WebGLProgram | null => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
   const program = vertex && fragment ? gl.createProgram() : null;
@@ -250,6 +253,10 @@ const link = (gl: WebGL2RenderingContext): Program | null => {
   gl.linkProgram(program);
   gl.deleteShader(vertex);
   gl.deleteShader(fragment);
+  return program;
+};
+
+const finishLink = (gl: WebGL2RenderingContext, program: WebGLProgram): Program | null => {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     console.error(gl.getProgramInfoLog(program));
     gl.deleteProgram(program);
@@ -284,6 +291,7 @@ const SideRays = ({
   intro = true,
   lightMode = false,
   opacity = 1,
+  fade = 0,
   maxDevicePixelRatio = 2,
   className = '',
   style
@@ -313,6 +321,7 @@ const SideRays = ({
     intro,
     light: lightMode,
     opacity: clamp(opacity, 0, 1),
+    fade: clamp(fade, 0, 1),
     maxRatio: clamp(maxDevicePixelRatio, 0.5, 3)
   };
   const settingsRef = useRef(settings);
@@ -335,8 +344,10 @@ const SideRays = ({
       stencil: false,
       powerPreference: 'high-performance'
     });
-    const shader = gl ? link(gl) : null;
-    if (!gl || !shader) return;
+    const compiling = gl ? startLink(gl) : null;
+    if (!gl || !compiling) return;
+    let shader: Program | null = null;
+    let slow: ReturnType<typeof nextSlowFrame> | null = null;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const vao = gl.createVertexArray();
@@ -393,7 +404,7 @@ const SideRays = ({
         resizePending = false;
         applyResize();
       }
-      if (lost) return;
+      if (lost || !shader) return;
       const s = settingsRef.current;
       const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
       last = Math.max(last, now);
@@ -436,6 +447,7 @@ const SideRays = ({
       gl.uniform1f(u.uAim, s.tilt + aim.value);
       gl.uniform3f(u.uFocus, focus.angle, Math.max(0.06, s.spread * 0.25), focus.strength * 1.4);
       gl.uniform1f(u.uSway, reduced ? 0 : 1);
+      gl.uniform1f(u.uFade, s.fade);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       const settling =
@@ -443,11 +455,15 @@ const SideRays = ({
         Math.abs(aim.velocity) > 1e-4 ||
         Math.abs(focusTarget - focus.strength) > 1e-3;
       const busy = (s.speed > 0 && !reduced) || reveal < 1 || settling;
-      if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+      if (!busy || !visible || !pageVisible) return;
+      // The shafts drift slowly: about 30 frames a second, except while they are being revealed or steered
+      if (reveal < 1 || settling) raf = requestAnimationFrame(frame);
+      else slow = nextSlowFrame(frame);
     };
 
     const wake = () => {
-      if (raf || lost || !visible || !pageVisible) return;
+      if (raf || !shader || lost || !visible || !pageVisible) return;
+      cancelFrame(slow);
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
@@ -507,10 +523,15 @@ const SideRays = ({
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    resize();
-    wake();
+    const cancelLink = whenLinked(gl, [compiling], () => {
+      shader = finishLink(gl, compiling);
+      resize();
+      wake();
+    });
 
     return () => {
+      cancelLink();
+      cancelFrame(slow);
       cancelAnimationFrame(raf);
       wakeRef.current = null;
       resizeObserver.disconnect();
@@ -524,7 +545,7 @@ const SideRays = ({
       canvas.removeEventListener('webglcontextrestored', onRestored);
       if (!gl.isContextLost()) {
         gl.deleteVertexArray(vao);
-        gl.deleteProgram(shader.program);
+        gl.deleteProgram(compiling);
       }
     };
   }, [generation]);

@@ -1,9 +1,13 @@
+import { useEffect, useRef } from 'react'
 import ShaderArt from '@/components/ui/shader-art'
+import { addGlassPane, watchPane } from '@/components/ui/glass-panes'
 import { useAppSelector } from '@/store'
 
 /** The landing page's look for the signed-in app: the living aurora behind the frame, a translucent main
- * panel so it shows through, and liquid-glass cards and fields (a diagonal sheen, a bright top rim, and the
- * backdrop blurred and saturated behind them). Scoped to `.app-premium`, so dialogs, dropdowns and
+ * panel so it shows through, and the landing page's liquid glass for cards and fields: a clear pane with a
+ * diagonal sheen and a bright top rim, under whose edge the aurora bends (see `useGlassPanes`). The cards have
+ * no backdrop blur of their own: the aurora never stops moving, so every blurred card was refiltered on every
+ * frame, and with forty of them on the dashboard the page drew under ten frames a second. Scoped to `.app-premium`, so dialogs, dropdowns and
  * drawers (rendered outside it) keep their solid surfaces. */
 const APP_CSS = `
 .app-premium { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
@@ -48,8 +52,6 @@ const APP_CSS = `
 .dark .button[class*="dark:bg-gray-500"] {
     background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.025) 100%);
     border-color: rgba(255,255,255,0.14);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    backdrop-filter: blur(10px) saturate(160%);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
     transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
 }
@@ -71,11 +73,10 @@ const APP_CSS = `
 .dark .app-premium .card:not(.app-card-plain),
 .dark .app-liquid-dark,
 .dark .app-liquid {
-    /* Clear glass: almost no white tint; the look comes from the blurred, saturated backdrop and the rim */
+    /* Clear glass, as on the landing page: almost no white tint; the look comes from the rim and from the
+       aurora bending under the pane's edge */
     background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.006) 45%, rgba(255,255,255,0.016) 100%);
     border: 1px solid rgba(255,255,255,0.09);
-    -webkit-backdrop-filter: blur(14px) saturate(180%);
-    backdrop-filter: blur(14px) saturate(180%);
     box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.12),
         inset 0 -1px 0 rgba(255,255,255,0.02),
@@ -246,11 +247,9 @@ const APP_CSS = `
 html:not(.dark) .app-premium .card:not(.app-card-plain),
 html:not(.dark) .app-liquid-dark,
 html:not(.dark) .app-liquid {
-    /* Clear glass: a light white tint, with the look coming from the blurred, saturated backdrop and the rim */
+    /* Clear glass: a light white tint, with the look coming from the rim and the aurora bending under the edge */
     background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.04) 50%, rgba(255,255,255,0.1) 100%);
     border: 1px solid rgba(255,255,255,0.75);
-    -webkit-backdrop-filter: blur(16px) saturate(190%);
-    backdrop-filter: blur(16px) saturate(190%);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 0 0 0 1px rgba(15,23,42,0.03), 0 8px 24px rgba(15,23,42,0.07);
 }
 html:not(.dark) .app-liquid:hover { border-color: rgba(12,175,96,0.4); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 0 30px rgba(12,175,96,0.14); }
@@ -279,8 +278,6 @@ html:not(.dark) .button[class*="dark:bg-gray-500"],
 html:not(.dark) .button[class*="dark:bg-gray-800"] {
     background: linear-gradient(135deg, rgba(255,255,255,0.6), rgba(255,255,255,0.25));
     border-color: rgba(15,23,42,0.12);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    backdrop-filter: blur(10px) saturate(160%);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 1px 2px rgba(15,23,42,0.05);
 }
 html:not(.dark) .button[class*="dark:bg-gray-700"]:hover:not(:disabled),
@@ -342,23 +339,102 @@ html:not(.dark) .dialog-content:not([class*="bg-black"]) {
 }
 `
 
+/** Every glass surface of the signed-in app: cards and the two liquid classes. `data-glass-flat` leaves one
+ * out (panes that never stop moving would keep the backdrop redrawing at full rate). */
+const PANES = ':is(.card:not(.app-card-plain), .app-liquid-dark, .app-liquid):not([data-glass-flat])'
+/** Shortest side, in px, of a surface worth bending the aurora under. */
+const PANE_MIN = 56
+
+/** True for an element held in place while the page scrolls (the side bar, sticky bars). The aurora scrolls
+ * with the page so that its bends stay glued to the cards; under a pane that stays put, a bend would slide. */
+function staysPut(el: HTMLElement, root: Element) {
+    for (let node: HTMLElement | null = el; node && node !== root; node = node.parentElement) {
+        const position = getComputedStyle(node).position
+        if (position === 'fixed' || position === 'sticky') return true
+    }
+    return false
+}
+
+/** Tells the aurora where the glass surfaces inside `.app-premium` are while they are on screen, so it bends
+ * its glow under each one's rim: the landing page's liquid glass, for cards that are plain CSS classes here. */
+function useGlassPanes(anchor: React.RefObject<HTMLElement | null>) {
+    useEffect(() => {
+        const root = anchor.current?.closest('.app-premium')
+        if (!root) return
+        const tracked = new Map<Element, () => void>()
+        const track = (el: HTMLElement) => {
+            if (staysPut(el, root)) {
+                tracked.set(el, () => {})
+                return
+            }
+            let remove: (() => void) | null = null
+            const unwatch = watchPane(el, (seen) => {
+                if (seen && !remove) {
+                    if (Math.min(el.offsetWidth, el.offsetHeight) < PANE_MIN) return
+                    remove = addGlassPane(el, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
+                } else if (!seen && remove) {
+                    remove()
+                    remove = null
+                }
+            })
+            tracked.set(el, () => {
+                unwatch()
+                remove?.()
+            })
+        }
+        let timer = 0
+        const scan = () => {
+            timer = 0
+            for (const [el, stop] of tracked) {
+                if (!el.isConnected || !el.matches(PANES)) {
+                    stop()
+                    tracked.delete(el)
+                }
+            }
+            root.querySelectorAll<HTMLElement>(PANES).forEach((el) => {
+                if (!tracked.has(el)) track(el)
+            })
+        }
+        // Pages and cards come and go; look again shortly after the last change
+        const later = () => {
+            if (!timer) timer = window.setTimeout(scan, 200)
+        }
+        const observer = new MutationObserver(later)
+        observer.observe(root, { childList: true, subtree: true })
+        scan()
+        return () => {
+            observer.disconnect()
+            window.clearTimeout(timer)
+            tracked.forEach((stop) => stop())
+        }
+    }, [anchor])
+}
+
 /** Backdrop + scoped styles. Render once inside the `.app-premium` root. */
 const AppPremium = () => {
     const isLight = useAppSelector((state) => state.theme.mode) !== 'dark'
+    const anchor = useRef<HTMLSpanElement>(null)
+    useGlassPanes(anchor)
     return (
         <>
+            <span ref={anchor} hidden />
             <style>{APP_CSS}</style>
             {/* Same living backdrop as the landing page, in the current theme's palette */}
             <ShaderArt
                 className="pointer-events-none fixed inset-0 -z-10"
+                // Painted on the page and scrolling with it: the bend under each card moves with the card, and
+                // the glow cannot wobble while these heavy pages scroll
+                scrolls="page"
                 colors={
                     isLight
                         ? { base: '#FFFFFF', accent: '#0CAF60', ink: '#111827' }
                         : { base: '#050505', accent: '#0CAF60', ink: '#F5F5F5' }
                 }
-                // Calmer glow, with a steady wash so some green is always in view
-                intensity={isLight ? 0.4 : 0.16}
-                ambient={isLight ? 0.045 : 0.05}
+                // A calm glow behind a working screen, with a faint steady wash so some green is always in view
+                intensity={isLight ? 0.2 : 0.07}
+                ambient={isLight ? 0.03 : 0.018}
+                // Less of it, too: only the crests of the smoke show, with dark room between them
+                amount={0.5}
                 speed={0.6}
                 scale={1.4}
                 interactive={false}

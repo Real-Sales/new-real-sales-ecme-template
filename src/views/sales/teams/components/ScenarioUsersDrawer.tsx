@@ -152,7 +152,7 @@ const AccordionItem = ({
                                                 {!user.isCompleted && user.daysRemaining !== undefined && (
                                                     <div className="mt-2">
                                                         <div className={classNames(
-                                                            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold",
+                                                            "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold",
                                                             user.daysRemaining <= 0 
                                                                 ? "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400"
                                                                 : user.daysRemaining <= 2
@@ -168,7 +168,7 @@ const AccordionItem = ({
                                                 )}
                                                 {user.isCompleted && user.score !== undefined && (
                                                     <div className="mt-2">
-                                                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
+                                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
                                                             <TbChecks className="text-sm" />
                                                             <span>Score: {user.score}/100</span>
                                                         </div>

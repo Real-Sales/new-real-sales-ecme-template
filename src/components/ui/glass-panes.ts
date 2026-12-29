@@ -36,6 +36,24 @@ export function addGlassPane(element: HTMLElement, radius: number) {
     }
 }
 
+type Seen = (seen: boolean) => void
+const watched = new Map<Element, Seen>()
+let observer: IntersectionObserver | null = null
+
+/** Tells `seen` when `element` comes on screen or leaves it. One observer serves every pane: the browser goes
+ * through all observers on each frame. */
+export function watchPane(element: Element, seen: Seen) {
+    observer ??= new IntersectionObserver((entries) => {
+        for (const entry of entries) watched.get(entry.target)?.(entry.isIntersecting)
+    })
+    watched.set(element, seen)
+    observer.observe(element)
+    return () => {
+        watched.delete(element)
+        observer?.unobserve(element)
+    }
+}
+
 /** Calls `listener` when a pane is added or removed; the returned function stops it. */
 export function onGlassPanes(listener: () => void) {
     listeners.add(listener)

@@ -1,5 +1,6 @@
 'use client';
 
+import { cancelFrame, nextSlowFrame } from '@/utils/frameBudget';
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -84,6 +85,7 @@ export default function GradientText({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const state = { time: 0, inside: false, visible: true, x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, pull: 0 };
     let raf = 0;
+    let slow: ReturnType<typeof nextSlowFrame> | null = null;
     let last = 0;
     let alive = true;
 
@@ -146,11 +148,14 @@ export default function GradientText({
       paint();
       const settling = Math.abs(state.pull - target) > 0.001 || Math.abs(state.vx) + Math.abs(state.vy) > 0.001;
       if (!state.visible || (paused && !settling)) return;
-      raf = requestAnimationFrame(tick);
+      // Changed locally: each step repaints the text, so a gradient that only drifts gets about 30 a second
+      if (settling) raf = requestAnimationFrame(tick);
+      else slow = nextSlowFrame(tick);
     };
 
     const wake = () => {
       if (raf || !alive) return;
+      cancelFrame(slow);
       last = performance.now();
       raf = requestAnimationFrame(tick);
     };
@@ -196,6 +201,7 @@ export default function GradientText({
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      cancelFrame(slow);
       observer.disconnect();
       root.removeEventListener('pointerenter', onEnter);
       root.removeEventListener('pointermove', onMove);

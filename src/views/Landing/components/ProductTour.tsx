@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isLite, onLite } from '@/utils/frameBudget'
 import { motion, useReducedMotion, useTransform } from 'framer-motion'
 import { TbPlayerPlayFilled, TbClock, TbListCheck, TbVolume } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
@@ -53,6 +54,7 @@ const ProductTour = () => {
     const [started, setStarted] = useState(false)
     const shouldReduceMotion = useReducedMotion()
     const isNarrow = useIsNarrow()
+    const lite = useSyncExternalStore(onLite, isLite)
 
     // Scroll zoom: driven by the shared parallax loop, so it adds no scroll listeners or layout reads.
     const drift = useParallaxY(frameRef, RANGE)
@@ -131,7 +133,7 @@ const ProductTour = () => {
                         <motion.div
                             aria-hidden
                             className="pointer-events-none absolute -inset-8 md:-inset-16"
-                            style={{ opacity: shouldReduceMotion ? 1 : glow }}
+                            style={{ opacity: shouldReduceMotion ? 1 : glow, willChange: 'opacity' }}
                         >
                             <div
                                 className="tour-halo absolute inset-0"
@@ -153,14 +155,17 @@ const ProductTour = () => {
 
                         {/* Glow that travels with the beam: the same spinning gradient, clipped to the card's outline
                             and blurred. The spin runs on the compositor, so nothing is repainted per frame.
-                            Laptop screens only: phones keep the fixed glow below, which costs their GPU nothing. */}
-                        <div
-                            aria-hidden
-                            className="pointer-events-none absolute -inset-[3px] hidden md:block overflow-hidden rounded-[28px] opacity-80"
-                            style={{ filter: 'blur(16px)' }}
-                        >
-                            <div className="tour-beam" />
-                        </div>
+                            Laptop screens only: phones and slow computers keep the fixed glow below, which costs
+                            their GPU nothing. */}
+                        {!lite && (
+                            <div
+                                aria-hidden
+                                className="pointer-events-none absolute -inset-[3px] hidden md:block overflow-hidden rounded-[28px] opacity-80"
+                                style={{ filter: 'blur(16px)' }}
+                            >
+                                <div className="tour-beam" />
+                            </div>
+                        )}
                         {/* Beam border: the gradient shows through a 1.5px gap around the video */}
                         <div
                             className="relative h-full w-full overflow-hidden rounded-2xl md:rounded-3xl p-[1.5px]"

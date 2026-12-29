@@ -302,7 +302,7 @@ const SessionHistorySection = () => {
                     return (
                         <Badge
                             innerClass={classNames(
-                                'px-2.5 py-1 text-xs font-medium rounded-md',
+                                'px-2.5 py-1 text-xs font-medium rounded-full',
                                 getModeBadgeClass(row.mode),
                             )}
                             content={row.mode}

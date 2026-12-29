@@ -60,7 +60,90 @@
     animation-play-state: paused;
 }
 
+/* A small status light that breathes. */
+@keyframes status-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+.animate-status-dot {
+    animation: status-dot 2s ease-in-out infinite;
+}
+
+/* A row holding its content twice, sliding by one copy. */
+@keyframes slide-half {
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+.animate-slide-half {
+    animation: slide-half var(--duration, 22s) linear infinite;
+}
+
+/* A card bobbing up by --float and back; runs on the compositor, unlike a scripted loop. */
+@keyframes app-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(calc(-1 * var(--float, 6px))); }
+}
+
+.animate-app-float {
+    animation: app-float var(--duration, 5s) ease-in-out var(--delay, 0s) infinite;
+    will-change: transform;
+}
+
+/* A soft glow breathing between two opacities and sizes. */
+@keyframes app-breathe {
+    0%, 100% { opacity: var(--o1, 0.5); transform: var(--base, translate(0)) scale(var(--s1, 1)); }
+    50% { opacity: var(--o2, 0.8); transform: var(--base, translate(0)) scale(var(--s2, 1)); }
+}
+
+.animate-app-breathe {
+    opacity: var(--o1, 0.5);
+    animation: app-breathe var(--duration, 10s) ease-in-out var(--delay, 0s) infinite;
+    will-change: transform, opacity;
+}
+
+/* A ring spreading out from the voice orb and fading. */
+@keyframes orb-ripple {
+    from { transform: scale(1); opacity: 0.55; }
+    to { transform: scale(6.4); opacity: 0; }
+}
+
+.animate-orb-ripple {
+    opacity: 0;
+    animation: orb-ripple 8s linear infinite;
+    will-change: transform, opacity;
+}
+
+/* A soft round glow of colour --glow: what a disc under a 64px blur looks like, drawn as a gradient. A live
+   blur on a moving layer is worked out again on every frame; a gradient is painted once. The glow reaches 128px
+   past the element's box, as the blur did. */
+.app-glow::before {
+    content: '';
+    position: absolute;
+    inset: -128px;
+    border-radius: 9999px;
+    background: radial-gradient(
+        circle closest-side,
+        var(--glow) 0,
+        var(--glow) calc(100% - 256px),
+        color-mix(in oklab, var(--glow) 88%, transparent) calc(100% - 208px),
+        color-mix(in oklab, var(--glow) 69%, transparent) calc(100% - 160px),
+        color-mix(in oklab, var(--glow) 50%, transparent) calc(100% - 128px),
+        color-mix(in oklab, var(--glow) 31%, transparent) calc(100% - 96px),
+        color-mix(in oklab, var(--glow) 12%, transparent) calc(100% - 48px),
+        color-mix(in oklab, var(--glow) 3%, transparent) calc(100% - 16px),
+        transparent 100%
+    );
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .animate-orb-ripple,
+    .animate-app-float,
+    .animate-app-breathe,
+    .animate-status-dot,
+    .animate-slide-half,
     .animate-marquee,
     .animate-marquee-reverse,
     .animate-marquee-vertical {

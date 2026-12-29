@@ -154,10 +154,10 @@ const CurrentPlanUsage = ({
                             <h4 className="font-bold">
                                 {formatPlanTitle(sub.plan_type)}
                             </h4>
-                            <Tag className="bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md border-0 font-semibold">
+                            <Tag className="bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-full border-0 font-semibold">
                                 <span className="capitalize">{statusLabel}</span>
                             </Tag>
-                            <Tag className="bg-primary/10 text-primary rounded-md border-0 font-semibold">
+                            <Tag className="bg-primary/10 text-primary rounded-full border-0 font-semibold">
                                 {poolLabel}
                             </Tag>
                         </div>

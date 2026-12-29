@@ -1,11 +1,14 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import AppPremium from '@/components/layouts/PostLoginLayout/components/AppPremium';
+import SignalOrb from '@/components/reactbits/SignalOrb';
+import { voiceColorFor } from '@/utils/personaVoice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { HiStop, HiPaperAirplane, HiPaperClip, HiLightBulb, HiChevronLeft, HiChevronRight } from 'react-icons/hi2';
 import '@/liveAudio/GdmLiveAudio';
 import { getRangeVolumeFromAnalyser } from '@/liveAudio/utils/frequencyRange';
+import { readVoice, SILENT, type VoiceSignal } from '@/liveAudio/utils/voiceSignal';
 import {
   apiStoreSessionMessagesBatch,
   flushSessionMessagesBatchKeepalive,
@@ -86,250 +89,158 @@ const useAudioAnalyzer = () => {
     [context],
   );
 
-  return { startAudio, stopAudio, getMicRangeVolume, isReady: !!context };
+  const getMicVoice = useCallback(
+    (): VoiceSignal => (analyzerRef.current && context ? readVoice(analyzerRef.current, context.ctx.sampleRate) : SILENT),
+    [context],
+  );
+
+  return { startAudio, stopAudio, getMicRangeVolume, getMicVoice, isReady: !!context };
 };
 
-// --- 2. Enhanced Liquid-Glass Circular Visualizer ---
-const CircularAvatarVisualizer = ({ 
+// --- 2. Voice orb visualizer ---
+// The voice level above which the persona counts as speaking, the one below which it stops, and how long (ms)
+// a quiet gap has to last before it does
+const ORB_LOUD = 0.14;
+const ORB_QUIET = 0.06;
+const ORB_HOLD = 320;
+// Raw loudness below which the line counts as silent, and the least the 'recent loudest' may fall to
+const ORB_GATE = 0.015;
+const ORB_PEAK_FLOOR = 0.07;
+
+/** The landing page's orb in place of a portrait: rolling while the AI thinks, rippling with the live audio
+ * (microphone and AI voice together) while anyone speaks, listening while the microphone is open, still at rest. */
+const CircularAvatarVisualizer = ({
   analyzer,
-  isMicActive, 
+  isMicActive,
   isAiThinking = false,
-  avatar, 
-  name, 
-  role 
-}: { 
-  analyzer?: { getRangeVolume: (min: number, max: number) => number },
+  name,
+  role,
+}: {
+  analyzer?: { getRangeVolume: (min: number, max: number) => number, getVoice?: () => VoiceSignal },
   isMicActive: boolean,
   isAiThinking?: boolean,
   avatar?: string,
   name: string,
   role: string
 }) => {
-  const swirlRef = useRef<HTMLDivElement | null>(null);
-  const blobARef = useRef<HTMLDivElement | null>(null);
-  const blobBRef = useRef<HTMLDivElement | null>(null);
-  const glowRef = useRef<HTMLDivElement | null>(null);
-  const requestRef = useRef<number | undefined>(undefined);
-  const rotationRef = useRef(0);
-  const rotationSpeedRef = useRef(0);
-  const targetSpeedRef = useRef(0);
-  const lastTsRef = useRef(0);
-  /** Smoothed volume (0..1-ish). Drives swirl scale and blob response. */
-  const smoothedVolumeRef = useRef(0);
-  /** Smoothed morph amplitude so edges don't snap when volume jumps. */
-  const smoothedMorphAmpRef = useRef(0);
-  /** Phase clock for the liquid morph — accumulates at audio-modulated speed. */
-  const morphPhaseRef = useRef(0);
-  /** Secondary morph clock so the inner blob counter-rotates and morphs out of phase. */
-  const morphPhaseBRef = useRef(0);
-  /** Slow breathing phase for glow / subtle tempo drift. */
-  const breathPhaseRef = useRef(0);
-  /** Turbulence phase — incommensurate frequencies for less repetitive ripples. */
-  const turbPhaseRef = useRef(0);
+  // Each persona has its own colour, the same one as on the landing page; the rings and the glow take it too
+  const ORB = useMemo(() => voiceColorFor(name), [name]);
+  const [phase, setPhase] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
+  const glow = useRef<HTMLDivElement>(null);
+  // The loop below reads these, so the voice moves the orb and its glow on every frame without re-rendering
+  const live = useRef({ analyzer, isMicActive, isAiThinking, level: 0, loud: false, pace: 1 });
+  live.current.analyzer = analyzer;
+  live.current.isMicActive = isMicActive;
+  live.current.isAiThinking = isAiThinking;
+  const levelSource = useCallback(() => (live.current.loud ? live.current.level : undefined), []);
+  const paceSource = useCallback(() => live.current.pace, []);
 
   useEffect(() => {
-    // deg/s -> quick spin while AI is thinking, 8 for a very stable slow drift.
-    targetSpeedRef.current = isAiThinking ? 90 : 8;
-  }, [isAiThinking]);
-
-  useEffect(() => {
-    /**
-     * Organic blob radius: layered harmonics + turbulence so motion feels fluid,
-     * not like a single looping sine (more realistic plasma / liquid edge).
-     */
-    const buildRadius = (phase: number, amp: number, turb: number) => {
-      const w = (p: number, mul: number, off: number) =>
-        amp *
-        (0.62 * Math.sin(p * mul + off) +
-          0.22 * Math.sin(p * mul * 2.13 + off * 1.7) +
-          0.16 * Math.sin(p * mul * 3.07 + turb));
-      const a = 50 + w(phase, 1, 0);
-      const b = 50 + w(phase, 1.31, 1.1);
-      const c = 50 + w(phase, 0.91, 2.3);
-      const d = 50 + w(phase, 1.11, 3.7);
-      const e = 50 + w(phase, 0.73, 0.5);
-      const f = 50 + w(phase, 1.07, 1.9);
-      const g = 50 + w(phase, 0.87, 4.2);
-      const h = 50 + w(phase, 1.19, 5.1);
-      return `${a}% ${b}% ${c}% ${d}% / ${e}% ${f}% ${g}% ${h}%`;
+    let raf = 0;
+    let smooth = 0;
+    let shine = 0.25;
+    let heard = 0;
+    let previous = 0;
+    let peak = ORB_PEAK_FLOOR;
+    let usual = 0;
+    let tone = 1;
+    const tick = (now: number) => {
+      const state = live.current;
+      // Per-second rates, so the motion is the same on a 60 Hz and a 144 Hz screen
+      const dt = previous ? Math.min(0.05, (now - previous) / 1000) : 0.016;
+      previous = now;
+      const voice = state.analyzer?.getVoice?.() ?? SILENT;
+      // Loudness is measured against the loudest this voice has recently been, so a quiet and a loud speaker
+      // both use the orb's whole range; the peak fades slowly and never drops into the room's noise
+      peak = Math.max(voice.level, peak * Math.exp(-dt * 0.3), ORB_PEAK_FLOOR);
+      const raw = voice.level > ORB_GATE ? Math.min(1, Math.pow(voice.level / peak, 0.75)) : 0;
+      // Follows the rise and fall of words and phrases, not each syllable: quicker than that reads as jitter
+      smooth += (raw - smooth) * (1 - Math.exp(-dt * (raw > smooth ? 14 : 5)));
+      // Pitch against this voice's own usual pitch: a rising voice quickens the orb, a falling one slows it
+      if (voice.pitch) {
+        usual = usual ? usual + (voice.pitch - usual) * (1 - Math.exp(-dt * 0.6)) : voice.pitch;
+        // A jump of an octave or more is a mis-reading, not the voice
+        const ratio = voice.pitch / usual;
+        if (ratio > 0.55 && ratio < 1.8) tone += (ratio - tone) * (1 - Math.exp(-dt * 5));
+      } else tone += (1 - tone) * (1 - Math.exp(-dt * 4));
+      const lift = Math.min(1.45, Math.max(0.75, 1 + (tone - 1) * 1.5));
+      // The pace itself eases towards its target, so the motion speeds up and slows down without a jerk
+      state.pace += ((state.loud ? lift * (0.85 + 0.55 * smooth) : 1) - state.pace) * (1 - Math.exp(-dt * 4));
+      state.level = smooth;
+      // Speaking starts above one level and ends below a lower one, after a short hold: the gaps between words
+      // no longer flip the orb between its speaking and thinking motions
+      if (smooth > ORB_LOUD) {
+        state.loud = true;
+        heard = now;
+      } else if (smooth < ORB_QUIET && now - heard > ORB_HOLD) state.loud = false;
+      const next = state.loud ? 'speaking' : state.isAiThinking ? 'thinking' : state.isMicActive ? 'listening' : 'idle';
+      setPhase(next);
+      // The glow: steady and breathing a little while listening, swelling with the voice while speaking
+      const target =
+        next === 'speaking' ? 0.6 + smooth * 0.4
+        : next === 'listening' ? 0.58 + 0.08 * Math.sin(now / 520)
+        : next === 'thinking' ? 0.42
+        : 0.25;
+      shine += (target - shine) * (1 - Math.exp(-dt * 9));
+      if (glow.current) {
+        glow.current.style.opacity = shine.toFixed(3);
+        glow.current.style.transform = `scale(${(1 + smooth * 0.1).toFixed(3)})`;
+      }
+      raf = requestAnimationFrame(tick);
     };
-
-    const animate = (ts: number) => {
-      const dt = lastTsRef.current ? Math.min(0.05, (ts - lastTsRef.current) / 1000) : 0;
-      lastTsRef.current = ts;
-
-      // --- Audio level (mic + AI playback are merged inside getRangeVolume) ---
-      const raw = analyzer ? analyzer.getRangeVolume(80, 8000) * 1.8 : 0;
-      const cur = smoothedVolumeRef.current;
-      // Snappy attack, softer release — closer to how we perceive loudness.
-      const k = raw > cur ? 0.42 : 0.09;
-      smoothedVolumeRef.current = cur + (raw - cur) * k;
-      const vol = Math.min(1, smoothedVolumeRef.current);
-
-      breathPhaseRef.current += dt * (0.35 + vol * 1.25);
-      turbPhaseRef.current += dt * (1.15 + vol * 3.6);
-
-      const morphAmpTarget = 12 + vol * 18;
-      smoothedMorphAmpRef.current +=
-        (morphAmpTarget - smoothedMorphAmpRef.current) * (1 - Math.exp(-dt * 14));
-      const morphAmp = smoothedMorphAmpRef.current;
-
-      // --- Rotation (thinking / idle drift) + subtle organic wobble ---
-      const target = targetSpeedRef.current;
-      const curSpeed = rotationSpeedRef.current;
-      const sk = target > curSpeed ? 0.05 : 0.015;
-      rotationSpeedRef.current = curSpeed + (target - curSpeed) * sk;
-      const wobble =
-        2.2 * Math.sin(breathPhaseRef.current * 1.03) +
-        1.1 * Math.sin(turbPhaseRef.current * 0.71);
-      const speakingSpin = vol * 22 + vol * vol * 14;
-      rotationRef.current =
-        (rotationRef.current + (rotationSpeedRef.current + wobble + speakingSpin) * dt) % 360;
-
-      const breathFactor = 1 + 0.08 * Math.sin(breathPhaseRef.current);
-      // --- Liquid morph: noticeably faster while speaking (vol-driven) ---
-      const morphSpeed = (0.42 + vol * 2.45) * breathFactor;
-      const morphSpeedB = (0.28 + vol * 1.75) * breathFactor;
-      morphPhaseRef.current += dt * morphSpeed;
-      morphPhaseBRef.current += dt * morphSpeedB;
-
-      // --- Apply to swirl wrapper (rotate + audio-reactive scale) ---
-      if (swirlRef.current) {
-        const scale = 1 + vol * 0.09 + 0.015 * Math.sin(breathPhaseRef.current * 1.4);
-        swirlRef.current.style.transform = `rotate(${rotationRef.current}deg) scale(${scale})`;
-        swirlRef.current.style.opacity = String(0.62 + vol * 0.28 + 0.04 * Math.sin(breathPhaseRef.current));
-      }
-
-      const turb = turbPhaseRef.current;
-      const driftA = 2.8 * Math.sin(turb * 0.83);
-      const driftB = 2.5 * Math.cos(turb * 0.67 + 1.2);
-
-      // --- Primary blob: morph + saturate/brighten with audio ---
-      if (blobARef.current) {
-        blobARef.current.style.borderRadius = buildRadius(morphPhaseRef.current, morphAmp, turb);
-        blobARef.current.style.transform = `translate(${driftA}px, ${driftB}px)`;
-        blobARef.current.style.filter =
-          `blur(3px) saturate(${1.2 + vol * 0.95}) brightness(${1.05 + vol * 0.25})`;
-      }
-
-      // --- Secondary blob: counter-rotates, fades in with audio for richness ---
-      if (blobBRef.current) {
-        blobBRef.current.style.borderRadius = buildRadius(
-          morphPhaseBRef.current * 0.82 + 1.65,
-          morphAmp * 1.08 + 3,
-          turb + 2.1,
-        );
-        blobBRef.current.style.transform = `translate(${-driftA * 0.65}px, ${driftB * 0.55}px) rotate(${-rotationRef.current * 0.58}deg)`;
-        blobBRef.current.style.opacity = String(
-          Math.min(0.92, 0.26 + vol * 0.62 + 0.05 * Math.sin(breathPhaseRef.current)),
-        );
-        blobBRef.current.style.filter =
-          `blur(2px) saturate(${1.35 + vol * 0.85}) brightness(${1.06 + vol * 0.28})`;
-      }
-
-      // --- Soft radial glow behind ring (saturated, audio-reactive) ---
-      if (glowRef.current) {
-        const breathGlow = 0.05 * Math.sin(breathPhaseRef.current * 1.2);
-        const glowBase = (isMicActive ? 0.38 : 0.16) + vol * 0.52 + breathGlow;
-        glowRef.current.style.opacity = String(Math.min(0.94, Math.max(0.1, glowBase)));
-        const gScale = 1 + vol * 0.16 + 0.04 * Math.sin(breathPhaseRef.current * 0.9);
-        glowRef.current.style.transform = `scale(${gScale})`;
-      }
-
-      requestRef.current = requestAnimationFrame(animate);
-    };
-    
-    requestRef.current = requestAnimationFrame(animate);
-    return () => { if (requestRef.current) cancelAnimationFrame(requestRef.current); };
-  }, [analyzer, isMicActive]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-      {/* Ripples + avatar + labels shift up together so background rings stay locked to the portrait */}
+      {/* Ripples + orb + labels shift up together so the rings stay locked to the orb */}
       <div className="absolute inset-0 flex items-center justify-center -translate-y-[15px]">
-        {/* 1. Continuous Background Ripple Animation */}
+        {/* Rings spreading out from the orb's edge (the orb fills 84% of its 260px box), in the orb's own colour */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
           {[0, 1, 2, 3].map((i) => (
-            <motion.div
+            <div
               key={`bg-ripple-${i}`}
-              className="absolute w-[350px] h-[350px] rounded-full border border-gray-500/45 dark:border-gray-600/30"
-              initial={{ scale: 1, opacity: 0 }}
-              animate={{
-                scale: [1, 4],
-                opacity: [0.4, 0],
-              }}
-              transition={{
-                duration: 8,
-                repeat: Infinity,
-                ease: "linear",
-                delay: i * 2,
-              }}
+              className="animate-orb-ripple absolute w-[218px] h-[218px] rounded-full border"
+              style={{ borderColor: `rgba(${ORB.rgb},0.55)`, animationDelay: `${i * 2}s` }}
             />
           ))}
         </div>
 
-        {/* Avatar stays visually centered; name/role sit above with extra breathing room */}
+        {/* The orb stays visually centred; name and role sit above with extra breathing room */}
         <div className="relative z-10 flex items-center justify-center">
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+2.75rem)] flex w-full max-w-lg flex-col items-center px-4 text-center">
-          <h2 className="text-[28px] font-extrabold text-gray-900 dark:text-gray-50 tracking-tight">{name}</h2>
-          <p className="text-[15px] font-medium text-gray-600 dark:text-gray-400 mt-1 whitespace-nowrap text-center">{role}</p>
-        </div>
-
-        <div className="relative flex items-center justify-center">
-          {/* Saturated soft halo behind the ring — heavy blur for depth */}
-          <div
-            ref={glowRef}
-            className="pointer-events-none absolute w-[280px] h-[280px] rounded-full bg-gradient-to-br from-emerald-400 via-primary to-emerald-600 dark:from-emerald-600 dark:via-primary dark:to-emerald-500 blur-[72px] saturate-[1.45]"
-            style={{ opacity: 0.22, transform: 'scale(1)', willChange: 'opacity, transform' }}
-          />
-
-          {/* --- TRUE LIQUID GLASS AVATAR RING --- */}
-          <div className="relative w-[260px] h-[260px] flex items-center justify-center z-30 group">
-            
-            {/* 1. The morphing liquid ring — fully audio-reactive: speed, color, secondary blob */}
-            <div
-              ref={swirlRef}
-              className="absolute inset-0 flex items-center justify-center"
-              style={{ willChange: 'transform, opacity', transformOrigin: 'center' }}
-            >
-              {/* Primary blob — morph + saturate/brighten driven in rAF */}
-              <div
-                ref={blobARef}
-                className="absolute inset-0 bg-gradient-to-tr from-emerald-300 via-primary to-emerald-700 dark:from-emerald-900 dark:via-primary dark:to-emerald-600"
-                style={{ willChange: 'border-radius, filter', borderRadius: '50%' }}
-              />
-              {/* Secondary blob — smoky highlight layer */}
-              <div
-                ref={blobBRef}
-                className="absolute inset-[4%] bg-gradient-to-br from-white/75 via-emerald-300/85 to-primary/85 dark:from-emerald-400/35 dark:via-primary/45 dark:to-emerald-600/55"
-                style={{
-                  willChange: 'border-radius, transform, opacity, filter',
-                  borderRadius: '50%',
-                  opacity: 0.32,
-                  mixBlendMode: 'screen',
-                  filter: 'blur(2px) saturate(1.35)',
-                }}
-              />
-            </div>
-            
-            {/* 2. The Proper Outer Glass Shell */}
-            <div className="absolute inset-[6px] rounded-full bg-white/12 dark:bg-gray-900/45 backdrop-blur-2xl border border-white/60 dark:border-white/15 shadow-[inset_0_4px_30px_rgba(255,255,255,0.7),_0_8px_32px_rgba(12,175,96,0.22)] dark:shadow-[inset_0_4px_28px_rgba(255,255,255,0.06),_0_8px_36px_rgba(12,175,96,0.2)] z-10 overflow-hidden">
-              <div className="absolute inset-0 rounded-full bg-gradient-to-b from-white/40 via-transparent to-black/5 dark:from-white/[0.07] dark:via-transparent dark:to-black/50 pointer-events-none" />
-            </div>
-            
-            {/* 3. Deep inner shadow ring for 3D depth */}
-            <div className="absolute inset-[16px] rounded-full shadow-[inset_0_4px_15px_rgba(0,0,0,0.2)] dark:shadow-[inset_0_4px_20px_rgba(0,0,0,0.55)] z-20 pointer-events-none border border-black/5 dark:border-gray-700/80" />
-            
-            {/* 4. The Actual Avatar (White border removed) */}
-            <div className="absolute inset-[18px] rounded-full overflow-hidden z-20 shadow-[0_0_20px_rgba(0,0,0,0.15)] dark:shadow-[0_0_28px_rgba(0,0,0,0.65)] bg-transparent">
-              <img 
-                src={avatar || "https://i.pravatar.cc/300?img=11"} 
-                alt={name}
-                className="w-full h-full object-cover"
-              />
-            </div>
+            <h2 className="text-[28px] font-extrabold text-gray-900 dark:text-gray-50 tracking-tight">{name}</h2>
+            <p className="text-[15px] font-medium text-gray-600 dark:text-gray-400 mt-1 whitespace-nowrap text-center">{role}</p>
           </div>
-        </div>
+
+          <div className="relative flex items-center justify-center">
+            {/* A soft glow of the orb's colour that swells with the voice (a gradient: no live blur) */}
+            <div
+              aria-hidden="true"
+              ref={glow}
+              className="pointer-events-none absolute h-[460px] w-[460px] rounded-full will-change-[opacity,transform]"
+              style={{
+                // Brightest just outside the orb's edge (47% of the way out), fading to nothing
+                background: `radial-gradient(circle closest-side, rgba(${ORB.rgb},0.5) 0%, rgba(${ORB.rgb},0.46) 44%, rgba(${ORB.rgb},0.24) 58%, rgba(${ORB.rgb},0.08) 78%, transparent 100%)`,
+                opacity: 0.25,
+              }}
+            />
+            <SignalOrb
+              state={phase}
+              levelSource={levelSource}
+              paceSource={paceSource}
+              smooth
+              size={260}
+              // At rest the orb's own motion is almost still, so it is sped up to keep the colours drifting inside it
+              speed={phase === 'idle' ? 5 : 1.3}
+              color={ORB.color}
+              highlight={ORB.highlight}
+              followPointer={false}
+              ariaLabel={`${name}, ${phase}`}
+              className="relative z-10"
+            />
+          </div>
         </div>
       </div>
 
@@ -428,7 +339,7 @@ export default function InteractiveVisualizerSession() {
     }
   }, [sessionId, sessionData]);
 
-  const { startAudio, stopAudio, getMicRangeVolume, isReady } = useAudioAnalyzer();
+  const { startAudio, stopAudio, getMicRangeVolume, getMicVoice, isReady } = useAudioAnalyzer();
   const liveAudioRef = useRef<any>(null);
 
   // --- Live audio analyser bridge (mic + Gemini output) so the swirl can react ---
@@ -488,6 +399,25 @@ export default function InteractiveVisualizerSession() {
     },
     [getMicRangeVolume, syncGeminiAnalyserFromElement],
   );
+
+  /** Loudness and pitch of whoever is speaking right now (the louder of the mic and the persona's voice). */
+  const getVoice = useCallback((): VoiceSignal => {
+    const mic = getMicVoice();
+    let g = geminiAnalyserRef.current;
+    if (!g || g.context.state === 'closed') {
+      syncGeminiAnalyserFromElement();
+      g = geminiAnalyserRef.current;
+    }
+    if (!g || g.context.state === 'closed') return mic;
+    try {
+      const persona = readVoice(g, geminiSampleRateRef.current);
+      return persona.level >= mic.level ? persona : mic;
+    } catch {
+      return mic;
+    }
+  }, [getMicVoice, syncGeminiAnalyserFromElement]);
+
+  const orbAnalyzer = useMemo(() => ({ getRangeVolume, getVoice }), [getRangeVolume, getVoice]);
 
   const storageKey = (base: string) => sessionId ? `${base}_${sessionId}` : base;
 
@@ -978,7 +908,7 @@ export default function InteractiveVisualizerSession() {
         </button>
 
         <CircularAvatarVisualizer 
-          analyzer={{ getRangeVolume }}
+          analyzer={orbAnalyzer}
           isMicActive={isMicActive}
           isAiThinking={isGenerating}
           avatar={userAvatar}

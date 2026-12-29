@@ -101,7 +101,7 @@ const SessionDetailDrawer = ({ isOpen, onClose, session }: SessionDetailDrawerPr
                     <div className="flex items-center gap-2 flex-wrap">
                         <Badge
                             innerClass={classNames(
-                                'px-2 py-0.5 text-[10px] font-medium rounded',
+                                'px-2 py-0.5 text-[10px] font-medium rounded-full',
                                 getModeColor(session.mode),
                             )}
                             content={session.mode}

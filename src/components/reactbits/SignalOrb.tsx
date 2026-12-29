@@ -1,10 +1,17 @@
 'use client';
+import { cancelFrame, nextFrame, whenLinked } from '@/utils/frameBudget';
 import { useEffect, useRef, type CSSProperties } from 'react';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 export interface SignalOrbProps {
   state?: Phase;
   level?: number;
+  /** Added locally: read on every frame in place of `level`, so a live voice moves the orb without re-rendering */
+  levelSource?: () => number | undefined;
+  /** Added locally: read on every frame; multiplies how fast the orb's motion runs (1 = its usual pace) */
+  paceSource?: () => number;
+  /** Added locally: always draw at the screen's own rate, also on a device that is in lite mode */
+  smooth?: boolean;
   size?: number;
   color?: string;
   highlight?: string;
@@ -151,11 +158,6 @@ function createProgram(gl: WebGL2RenderingContext) {
   attach(gl.VERTEX_SHADER, VERTEX);
   attach(gl.FRAGMENT_SHADER, FRAGMENT);
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    gl.deleteProgram(program);
-    return null;
-  }
-  gl.useProgram(program);
   return program;
 }
 
@@ -168,6 +170,9 @@ const channel = (hex: string) => {
 export default function SignalOrb({
   state = 'thinking',
   level,
+  levelSource,
+  paceSource,
+  smooth = false,
   size = 204,
   color = '#2852f5',
   highlight = '#7ec9ff',
@@ -182,22 +187,24 @@ export default function SignalOrb({
 }: SignalOrbProps) {
   const clickable = Boolean(onClick);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const settings = useRef({ state, level, color, highlight, speed, intensity, sensitivity, followPointer, paused });
+  const settings = useRef({ state, level, levelSource, paceSource, smooth, color, highlight, speed, intensity, sensitivity, followPointer, paused });
   const update = useRef(() => {});
   useEffect(() => {
-    settings.current = { state, level, color, highlight, speed, intensity, sensitivity, followPointer, paused };
+    settings.current = { state, level, levelSource, paceSource, smooth, color, highlight, speed, intensity, sensitivity, followPointer, paused };
     update.current();
-  }, [state, level, color, highlight, speed, intensity, sensitivity, followPointer, paused]);
+  }, [state, level, levelSource, paceSource, smooth, color, highlight, speed, intensity, sensitivity, followPointer, paused]);
 
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const gl = el.getContext('webgl2', { antialias: false, depth: false });
-    if (!gl) return;
+    // Changed locally: the context is made when the orb first comes on screen, and its shader compiles in the
+    // background, so an orb further down the page (or a hidden one) does not hold up the page's loading
+    let gl: WebGL2RenderingContext | null = null;
+    let cancelLink = () => {};
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let visible = true;
-    let frame = 0,
-      previous = 0,
+    let visible = false;
+    let frame: ReturnType<typeof nextFrame> | null = null;
+    let previous = 0,
       time = 0;
     let x = 0,
       y = 0,
@@ -211,14 +218,16 @@ export default function SignalOrb({
     let speaking = Number(settings.current.state === 'speaking');
     let energy = 0;
     let last = settings.current;
+    const request = (run: (now: number) => void) =>
+      settings.current.smooth ? { raf: requestAnimationFrame(run), timer: 0 } : nextFrame(run);
     const stop = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
+      cancelFrame(frame);
+      frame = null;
       previous = 0;
     };
     const paint = (now: number) => {
-      frame = 0;
-      if (!visible || !program) return;
+      frame = null;
+      if (!visible || !program || !gl) return;
       const opts = settings.current;
       const still = media.matches || opts.paused;
       const dt = previous ? Math.min(0.05, (now - previous) / 1000) : 0.016;
@@ -231,28 +240,29 @@ export default function SignalOrb({
       thinking += (Number(opts.state === 'thinking') - thinking) * k;
       speaking += (Number(opts.state === 'speaking') - speaking) * k;
       const speech = 0.16 + 0.68 * Math.abs(Math.sin(8 * time) * Math.sin(5.4 * time + 0.72));
-      const signal = opts.level ?? speaking * speech + listening * (0.24 + 0.15 * Math.sin(time * 5));
+      const signal = (opts.levelSource ? opts.levelSource() : opts.level) ?? speaking * speech + listening * (0.24 + 0.15 * Math.sin(time * 5));
       const amplitude = Math.max(0, Math.min(1, signal * opts.sensitivity));
-      if (!freeze) energy += (amplitude - energy) * (still ? 1 : 1 - Math.exp(-dt * 16));
-      if (!still) time += dt * velocity * opts.speed;
+      // A live source is already smoothed by its owner, so it is followed more closely
+      if (!freeze) energy += (amplitude - energy) * (still ? 1 : 1 - Math.exp(-dt * (opts.levelSource ? 20 : 16)));
+      if (!still) time += dt * velocity * opts.speed * (opts.paceSource ? opts.paceSource() : 1);
       px += ((opts.followPointer && !still ? x : 0) - px) * k;
       py += ((opts.followPointer && !still ? y : 0) - py) * k;
       gl.uniform1f(uniforms.time, time);
       gl.uniform2f(uniforms.cursor, px, py);
       gl.uniform4f(uniforms.motion, energy, listening, thinking, speaking);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!still) frame = requestAnimationFrame(paint);
+      if (!still) frame = request(paint);
     };
     const sync = () => {
-      if (!program) return;
+      if (!program || !gl) return;
       const opts = settings.current;
       gl.uniform1f(uniforms.intensity, opts.intensity);
       gl.uniform3fv(uniforms.tint, channel(opts.color));
       gl.uniform3fv(uniforms.light, channel(opts.highlight));
-      if (visible && !frame) frame = requestAnimationFrame(paint);
+      if (visible && !frame) frame = request(paint);
     };
     const resize = () => {
-      if (!program) return;
+      if (!program || !gl) return;
       const size = el.clientWidth;
       const density = size < 100 ? 3 : Math.min(devicePixelRatio, 2);
       const width = Math.max(1, Math.min(900, Math.round(size * density)));
@@ -262,13 +272,24 @@ export default function SignalOrb({
       sync();
     };
     const init = () => {
-      program = createProgram(gl);
-      if (!program) return;
-      uniforms = {};
-      for (const name of ['time', 'intensity', 'resolution', 'tint', 'light', 'cursor', 'motion'])
-        uniforms[name] = gl.getUniformLocation(program, name);
-      resize();
-      el.dataset.ready = '';
+      gl ??= el.getContext('webgl2', { antialias: false, depth: false });
+      const context = gl;
+      const next = context && createProgram(context);
+      if (!context || !next) return;
+      cancelLink();
+      cancelLink = whenLinked(context, [next], () => {
+        if (!context.getProgramParameter(next, context.LINK_STATUS)) {
+          context.deleteProgram(next);
+          return;
+        }
+        program = next;
+        context.useProgram(program);
+        uniforms = {};
+        for (const name of ['time', 'intensity', 'resolution', 'tint', 'light', 'cursor', 'motion'])
+          uniforms[name] = context.getUniformLocation(program, name);
+        resize();
+        el.dataset.ready = '';
+      });
     };
     const lost = (e: Event) => {
       e.preventDefault();
@@ -288,10 +309,10 @@ export default function SignalOrb({
     const resizeObserver = new ResizeObserver(resize);
     const visibility = new IntersectionObserver(entries => {
       visible = entries[entries.length - 1].isIntersecting;
-      if (visible) sync();
-      else stop();
+      if (!visible) stop();
+      else if (gl) sync();
+      else init();
     });
-    init();
     update.current = sync;
     resizeObserver.observe(el);
     visibility.observe(el);
@@ -302,6 +323,7 @@ export default function SignalOrb({
     el.addEventListener('pointerleave', leave);
     return () => {
       update.current = () => {};
+      cancelLink();
       stop();
       resizeObserver.disconnect();
       visibility.disconnect();
@@ -310,7 +332,7 @@ export default function SignalOrb({
       el.removeEventListener('webglcontextrestored', init);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerleave', leave);
-      if (program) {
+      if (program && gl) {
         gl.useProgram(null);
         gl.deleteProgram(program);
       }

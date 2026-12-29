@@ -1,6 +1,6 @@
 @layer components {
   .tag {
-    @apply rounded-lg py-1 px-2.5 border items-center inline-flex text-xs font-semibold whitespace-nowrap;
+    @apply rounded-full py-1 px-3 border items-center inline-flex text-xs font-semibold whitespace-nowrap;
   }
   
   .tag-affix {
