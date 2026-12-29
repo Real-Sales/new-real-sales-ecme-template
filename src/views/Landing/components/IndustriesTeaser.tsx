@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { GlassLayers } from '@/components/ui/liquid-glass'
+import SignalOrb from '@/components/reactbits/SignalOrb'
 import { useNavigate } from 'react-router-dom'
 import { motion, useInView } from 'framer-motion'
-import { TbArrowRight, TbToolsKitchen2, TbPlayerPlay, TbChevronRight } from 'react-icons/tb'
+import { TbArrowRight, TbToolsKitchen2, TbPlayerPlay, TbPlayerPlayFilled, TbPlayerStopFilled, TbChevronRight } from 'react-icons/tb'
 import { useLandingTheme } from '../LandingThemeProvider'
 import type { LandingTheme } from '../landingTheme'
 import { GLASS_SHADOW, glassCard, glassHairline } from '../landingTheme'
@@ -16,10 +17,20 @@ const NO_PHOTO = new Set([
     '93dbb4e7-5729-4919-9b28-e457cf3a153d', // Michela Spices
     'b17417d5-f26c-457c-98ae-355bab7ff8e8', // Ryan Blender
 ])
+// Each persona has its own voice colour: the orb, the selected row and the play button all take it.
+// `rgb` is the base colour as channels, for translucent tints.
+const VOICE_COLORS = [
+    { color: '#2852f5', highlight: '#7ec9ff', rgb: '40,82,245' },   // blue
+    { color: '#0c9f58', highlight: '#9af5c6', rgb: '12,175,96' },   // emerald
+    { color: '#e0790b', highlight: '#ffdc8a', rgb: '240,140,20' },  // amber
+    { color: '#7c3aed', highlight: '#d9b8ff', rgb: '140,82,255' },  // violet
+    { color: '#e11d5a', highlight: '#ffb0c4', rgb: '240,60,110' },  // rose
+]
 const PREVIEW_PERSONAS = personaIntros.personas
     .filter(p => !NO_PHOTO.has(p.persona_id))
     .slice(0, 8)
-    .map(p => ({
+    .map((p, i) => ({
+    voice: VOICE_COLORS[i % VOICE_COLORS.length],
     id: p.persona_id,
     name: p.name,
     role: p.ai_role.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
@@ -46,12 +57,12 @@ const PersonaPhoto = ({ src, alt }: { src: string; alt: string }) => {
 }
 
 // Mini waveform bars — purely decorative, animated when `active`
-const MiniWave = ({ active }: { active: boolean }) => (
+const MiniWave = ({ active, color = '#0CAF60' }: { active: boolean; color?: string }) => (
     <div className="flex items-center gap-[2px]" style={{ height: 18 }}>
         {[5, 9, 14, 10, 16, 8, 13, 6, 11, 15, 7, 12, 9, 5].map((h, i) => (
             <motion.div
                 key={i}
-                style={{ width: 2, borderRadius: 2, background: active ? '#0CAF60' : 'rgba(12,175,96,0.3)' }}
+                style={{ width: 2, borderRadius: 2, background: active ? color : 'rgba(12,175,96,0.3)' }}
                 animate={active ? {
                     height: [`${h}px`, `${h + 5 + (i % 3) * 3}px`, `${h}px`],
                     opacity: [0.7, 1, 0.7],
@@ -67,14 +78,101 @@ const MiniWave = ({ active }: { active: boolean }) => (
     </div>
 )
 
+// The voice orb: still at rest, rolling while an intro loads, and rippling with the persona's real voice while it plays
+const VoiceOrb = ({
+    analyser,
+    phase,
+    label,
+    color,
+    highlight,
+    onToggle,
+}: {
+    analyser: React.RefObject<AnalyserNode | null>
+    color: string
+    highlight: string
+    phase: 'idle' | 'thinking' | 'speaking'
+    label: string
+    onToggle: () => void
+}) => {
+    const [level, setLevel] = useState<number | undefined>(undefined)
+    const speaking = phase === 'speaking'
+
+    useEffect(() => {
+        const node = analyser.current
+        // No analyser (Web Audio unavailable): the orb falls back to its built-in speech rhythm
+        if (!speaking || !node) return
+        const samples = new Uint8Array(node.fftSize)
+        let raf = 0
+        let smooth = 0
+        const tick = () => {
+            node.getByteTimeDomainData(samples)
+            let sum = 0
+            for (let i = 0; i < samples.length; i++) {
+                const v = (samples[i] - 128) / 128
+                sum += v * v
+            }
+            const loudness = Math.min(1, Math.sqrt(sum / samples.length) * 3.5)
+            smooth += (loudness - smooth) * 0.5
+            // Rounded, so a steady level does not re-render every frame
+            setLevel(Math.round(smooth * 50) / 50)
+            raf = requestAnimationFrame(tick)
+        }
+        raf = requestAnimationFrame(tick)
+        return () => cancelAnimationFrame(raf)
+    }, [speaking, analyser])
+
+    return (
+        <SignalOrb
+            state={phase}
+            level={speaking ? level : undefined}
+            size={96}
+            // At rest the orb's own motion is almost still, so it is sped up to keep the colours drifting inside it
+            speed={phase === 'idle' ? 5 : 1}
+            color={color}
+            highlight={highlight}
+            followPointer={false}
+            ariaLabel={label}
+            onClick={onToggle}
+        />
+    )
+}
+
 // Rotating persona preview inside the teaser card
 const PersonaStack = ({ t }: { t: LandingTheme }) => {
     const [activeIdx, setActiveIdx] = useState(0)
     const [playingIdx, setPlayingIdx] = useState<number | null>(null)
     // Set while a clicked intro is still downloading/buffering, so the row can show a spinner
     const [loadingIdx, setLoadingIdx] = useState<number | null>(null)
+    // How far through the intro the voice is (0 to 1), for the line under the voice stage
+    const [progress, setProgress] = useState(0)
     const audioRef = useRef<HTMLAudioElement | null>(null)
     const cache = useRef<Record<number, HTMLAudioElement>>({})
+    const audioCtxRef = useRef<AudioContext | null>(null)
+    const analyserRef = useRef<AnalyserNode | null>(null)
+    // Audio elements already routed through the analyser (an element can only be routed once)
+    const routed = useRef(new WeakSet<HTMLAudioElement>())
+
+    // Send the voice through an analyser so the orb can move with it.
+    // If Web Audio is unavailable the intro still plays directly.
+    const route = (audio: HTMLAudioElement) => {
+        try {
+            const ctx = audioCtxRef.current ?? new AudioContext()
+            audioCtxRef.current = ctx
+            if (ctx.state === 'suspended') void ctx.resume()
+            if (routed.current.has(audio)) return
+            let analyser = analyserRef.current
+            if (!analyser) {
+                analyser = ctx.createAnalyser()
+                analyser.fftSize = 256
+                analyser.connect(ctx.destination)
+                analyserRef.current = analyser
+            }
+            ctx.createMediaElementSource(audio).connect(analyser)
+            routed.current.add(audio)
+        } catch {
+            /* plays without the analyser */
+        }
+    }
 
     // One audio element per persona. Called on hover/touch too, so the file starts
     // downloading before the click and playback begins sooner.
@@ -93,6 +191,7 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
         audioRef.current = null
         setPlayingIdx(null)
         setLoadingIdx(null)
+        setProgress(0)
     }
 
     // Click a persona to hear their intro; click the one that is playing (or loading) to stop it.
@@ -105,10 +204,15 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
         audioRef.current?.pause()
         const audio = prepare(i)
         audioRef.current = audio
+        route(audio)
         audio.currentTime = 0
         audio.onended = () => {
             if (audioRef.current === audio) stopAudio()
         }
+        audio.ontimeupdate = () => {
+            if (audioRef.current === audio && audio.duration) setProgress(audio.currentTime / audio.duration)
+        }
+        setProgress(0)
         setPlayingIdx(null)
         setLoadingIdx(i)
         audio
@@ -123,9 +227,109 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
             })
     }
 
-    useEffect(() => () => audioRef.current?.pause(), [])
+    useEffect(() => () => {
+        audioRef.current?.pause()
+        void audioCtxRef.current?.close()
+    }, [])
+
+    const active = PREVIEW_PERSONAS[activeIdx]
+    const phase = playingIdx !== null ? 'speaking' : loadingIdx !== null ? 'thinking' : 'idle'
+    const busy = phase !== 'idle'
+    const voice = active.voice
 
     return (
+        <>
+        {/* Voice stage: the orb speaks for whichever persona is selected, in that persona's colour */}
+        <div
+            className="relative overflow-hidden flex items-center gap-3 sm:gap-4 pl-3 pr-4 py-3 rounded-2xl mb-3"
+            style={{
+                background: `linear-gradient(100deg, rgba(${voice.rgb},${busy ? 0.16 : 0.09}) 0%, ${t.isLight ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.025)'} 62%)`,
+                border: `1px solid rgba(${voice.rgb},${busy ? 0.42 : 0.2})`,
+                transition: 'background 0.4s, border-color 0.4s',
+            }}
+        >
+            {/* The orb, with a glow of its own colour that swells while it speaks */}
+            <div className="relative flex-shrink-0 w-[72px] sm:w-[96px]">
+                <div
+                    aria-hidden="true"
+                    className="absolute inset-[6%] rounded-full pointer-events-none"
+                    style={{
+                        background: voice.color,
+                        filter: 'blur(18px)',
+                        opacity: phase === 'speaking' ? 0.5 : phase === 'thinking' ? 0.32 : 0.18,
+                        transition: 'opacity 0.5s, background 0.4s',
+                    }}
+                />
+                <VoiceOrb
+                    analyser={analyserRef}
+                    phase={phase}
+                    color={voice.color}
+                    highlight={voice.highlight}
+                    label={busy ? `Stop intro from ${active.name}` : `Play intro from ${active.name}`}
+                    onToggle={() => handleSelect(activeIdx)}
+                />
+            </div>
+
+            <div className="flex-1 min-w-0" aria-live="polite">
+                <p
+                    className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest mb-1.5"
+                    style={{ color: busy ? voice.highlight : t.textFaint, ...(t.isLight && busy ? { color: voice.color } : {}) }}
+                >
+                    <span
+                        className={`w-1.5 h-1.5 rounded-full ${busy ? 'animate-pulse' : ''}`}
+                        style={{ background: busy ? voice.color : t.textFaint }}
+                    />
+                    {phase === 'speaking' ? 'Speaking now' : phase === 'thinking' ? 'Connecting…' : 'Voice preview'}
+                </p>
+                <p className="text-[15px] font-semibold leading-tight truncate" style={{ color: t.text }}>
+                    {active.name}
+                </p>
+                <p className="text-[11px] truncate mt-0.5" style={{ color: t.textMuted }}>
+                    {active.role}
+                </p>
+            </div>
+
+            {/* One clear control: play, or stop while it is loading or speaking */}
+            <motion.button
+                type="button"
+                onClick={() => handleSelect(activeIdx)}
+                aria-label={busy ? `Stop intro from ${active.name}` : `Play intro from ${active.name}`}
+                className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 h-9 rounded-full text-[11px] font-semibold w-9 sm:w-auto sm:pl-3 sm:pr-3.5"
+                style={{
+                    background: busy ? `rgba(${voice.rgb},0.16)` : voice.color,
+                    border: `1px solid rgba(${voice.rgb},${busy ? 0.5 : 0})`,
+                    color: busy ? (t.isLight ? voice.color : voice.highlight) : '#fff',
+                    boxShadow: busy ? 'none' : `0 6px 18px rgba(${voice.rgb},0.35)`,
+                    transition: 'background 0.3s, color 0.3s, box-shadow 0.3s',
+                }}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+            >
+                {phase === 'thinking' ? (
+                    <span
+                        className="block w-3.5 h-3.5 rounded-full border-2 animate-spin"
+                        style={{ borderColor: `rgba(${voice.rgb},0.3)`, borderTopColor: voice.color }}
+                    />
+                ) : phase === 'speaking' ? (
+                    <TbPlayerStopFilled size={12} />
+                ) : (
+                    <TbPlayerPlayFilled size={12} />
+                )}
+                <span className="hidden sm:inline">{busy ? 'Stop' : 'Play intro'}</span>
+            </motion.button>
+
+            {/* Progress through the intro */}
+            <div
+                aria-hidden="true"
+                className="absolute left-0 bottom-0 h-[2px]"
+                style={{
+                    width: `${progress * 100}%`,
+                    background: `linear-gradient(90deg, ${voice.color}, ${voice.highlight})`,
+                    opacity: phase === 'speaking' ? 1 : 0,
+                    transition: 'width 0.25s linear, opacity 0.3s',
+                }}
+            />
+        </div>
         <div className="space-y-2">
             {PREVIEW_PERSONAS.slice(0, 5).map((p, i) => {
                 const isActive = i === activeIdx
@@ -140,10 +344,10 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
                         className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-200"
                         style={{
                             background: isActive
-                                ? 'rgba(12,175,96,0.1)'
+                                ? `rgba(${p.voice.rgb},0.1)`
                                 : t.isLight ? 'rgba(0,0,0,0.02)' : 'transparent',
                             border: isActive
-                                ? '1px solid rgba(12,175,96,0.22)'
+                                ? `1px solid rgba(${p.voice.rgb},0.3)`
                                 : `1px solid ${t.border}`,
                         }}
                         whileHover={{ x: 2 }}
@@ -157,7 +361,7 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
                                     ? 'linear-gradient(135deg, rgba(12,175,96,0.25), rgba(12,175,96,0.08))'
                                     : t.surfaceHover,
                                 border: isActive
-                                    ? '1.5px solid rgba(12,175,96,0.4)'
+                                    ? `1.5px solid rgba(${p.voice.rgb},0.7)`
                                     : `1px solid ${t.border}`,
                                 color: isActive ? '#0CAF60' : t.textFaint,
                             }}
@@ -189,18 +393,19 @@ const PersonaStack = ({ t }: { t: LandingTheme }) => {
                                     role="status"
                                     aria-label="Loading intro"
                                     className="block w-4 h-4 rounded-full border-2 animate-spin"
-                                    style={{ borderColor: 'rgba(12,175,96,0.25)', borderTopColor: '#0CAF60' }}
+                                    style={{ borderColor: `rgba(${p.voice.rgb},0.25)`, borderTopColor: p.voice.color }}
                                 />
                             ) : playingIdx === i ? (
-                                <MiniWave active />
+                                <MiniWave active color={t.isLight ? p.voice.color : p.voice.highlight} />
                             ) : (
-                                <TbPlayerPlay size={isActive ? 12 : 10} style={{ color: isActive ? '#0CAF60' : t.textFaint }} />
+                                <TbPlayerPlay size={isActive ? 12 : 10} style={{ color: isActive ? (t.isLight ? p.voice.color : p.voice.highlight) : t.textFaint }} />
                             )}
                         </span>
                     </motion.button>
                 )
             })}
         </div>
+        </>
     )
 }
 
