@@ -99,7 +99,7 @@ const InviteManagement = () => {
     }
 
     return (
-        <Container className="pb-6 px-4">
+        <Container className="pb-6 px-0 sm:px-4">
             <div className="mb-6">
                 <h3 className="mb-1">Team Invites</h3>
                 <p className="heading-text">

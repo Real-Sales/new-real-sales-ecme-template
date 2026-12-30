@@ -125,7 +125,7 @@ const SkillBreakdown = ({ data, loading }: SkillBreakdownProps) => {
             </div>
 
             {/* Skill selector buttons - single horizontal row */}
-            <div className="grid grid-cols-3 gap-4 mb-8">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-8">
                 {skills.map((skill) => {
                     const isActive = activeSkill === skill.key
                     const skillData = skillDataMap[skill.key]
@@ -138,13 +138,13 @@ const SkillBreakdown = ({ data, loading }: SkillBreakdownProps) => {
                             key={skill.key}
                             onClick={() => setActiveSkill(skill.key)}
                             className={classNames(
-                                'rounded-xl cursor-pointer transition-all duration-300 p-4 shadow-md',
+                                'rounded-xl cursor-pointer transition-all duration-300 p-2.5 sm:p-4 shadow-md min-w-0',
                                 isActive
                                     ? `ring-2 ${accent.ring} shadow-lg ${accent.bgLight}`
                                     : 'ring-1 ring-gray-200 dark:ring-white/10 hover:ring-gray-300 dark:hover:ring-white/20 bg-white dark:bg-gray-900/60 hover:shadow-md',
                             )}
                         >
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-col items-center gap-1.5 text-center sm:flex-row sm:gap-3 sm:text-left">
                                 {/* Circular score ring */}
                                 <div className="relative flex-shrink-0">
                                     <svg width="48" height="48" viewBox="0 0 44 44">
@@ -175,7 +175,7 @@ const SkillBreakdown = ({ data, loading }: SkillBreakdownProps) => {
                                     </span>
                                 </div>
                                 {/* Label & meta */}
-                                <div className="min-w-0">
+                                <div className="min-w-0 max-w-full">
                                     <h5 className="font-semibold text-sm text-gray-900 dark:text-white truncate">
                                         {skill.label}
                                     </h5>
@@ -235,18 +235,18 @@ const SkillBreakdown = ({ data, loading }: SkillBreakdownProps) => {
                         {activeData.labels.map((label: string, index: number) => (
                             <div
                                 key={label + index}
-                                className="flex items-center gap-4"
+                                className="flex items-center gap-2 sm:gap-4"
                             >
-                                <div className="flex items-center gap-2">
-                                    <div className="rounded-full h-8 w-8 border-2 border-gray-200 dark:border-gray-600 font-bold text-xs heading-text flex items-center justify-center">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <div className="shrink-0 rounded-full h-8 w-8 border-2 border-gray-200 dark:border-gray-600 font-bold text-xs heading-text flex items-center justify-center">
                                         {index + 1}
                                     </div>
-                                    <div className="heading-text text-sm whitespace-nowrap">{label}</div>
+                                    <div className="heading-text text-sm min-w-0 break-words sm:whitespace-nowrap">{label}</div>
                                 </div>
-                                <div className="border-dashed border-[1.5px] border-gray-300 dark:border-gray-500 flex-1" />
+                                <div className="border-dashed border-[1.5px] border-gray-300 dark:border-gray-500 flex-1 min-w-3" />
                                 <span
                                     className={classNames(
-                                        'rounded-full px-2 py-1 text-xs font-semibold text-white',
+                                        'shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-white',
                                         activeData.series[index] >= 75 && 'bg-success',
                                         activeData.series[index] <= 30 && 'bg-error',
                                         activeData.series[index] > 30 &&

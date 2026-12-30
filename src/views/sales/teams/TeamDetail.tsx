@@ -242,8 +242,8 @@ const TeamDetail = () => {
                     </Button>
                 </div>
 
-                <div className="flex items-center justify-between mb-6">
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+                    <h1 className="min-w-0 break-words text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                         {teamName}
                     </h1>
                     <Button

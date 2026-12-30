@@ -510,9 +510,9 @@ const TeamScenariosSection = ({ teamId, teamMembers }: TeamScenariosSectionProps
         <>
         <Card className={`${SURFACE_CARD_CLASSNAME} hover:shadow-md transition-shadow duration-300 mt-6`}>
             {/* Header with Toggle */}
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                    <div className="w-10 h-10 shrink-0 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
                         <TbListDetails className="text-xl text-gray-700 dark:text-gray-300" />
                     </div>
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white">

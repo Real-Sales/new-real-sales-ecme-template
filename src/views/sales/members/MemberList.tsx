@@ -399,10 +399,10 @@ const MemberList = () => {
 
     return (
         <div className="min-h-full">
-            <Container className="pb-6 px-4">
-                <div className="mb-6 flex items-start justify-between gap-4" data-tour-id="company-members-page">
+            <Container className="pb-6 px-0 sm:px-4">
+                <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between" data-tour-id="company-members-page">
                     <div className="min-w-0">
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+                        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                             Company Members
                         </h1>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
@@ -416,7 +416,7 @@ const MemberList = () => {
                             size="sm"
                             variant="solid"
                             icon={<TbUserPlus className="text-lg" />}
-                            className="shrink-0 bg-primary hover:bg-primary-deep text-neutral border-none rounded-md"
+                            className="shrink-0 self-start bg-primary hover:bg-primary-deep text-neutral border-none rounded-md"
                             onClick={() => {
                                 dispatch(setCurrentView('invites'))
                                 navigate('/profile/settings')
@@ -439,13 +439,13 @@ const MemberList = () => {
                     </Card>
                 ) : (
                     <>
-                        <div className="grid grid-cols-2 gap-4 mb-6">
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-6">
                             <Card
                                 className={SURFACE_CARD_CLASSNAME}
-                                bodyClass="!p-4"
+                                bodyClass="!p-3 sm:!p-4"
                             >
-                                <div className="flex items-center gap-3">
-                                    <div className="bg-primary/10 rounded-xl p-2 text-primary text-3xl">
+                                <div className="flex items-center gap-2.5 sm:gap-3">
+                                    <div className="shrink-0 bg-primary/10 rounded-xl p-2 text-primary text-2xl sm:text-3xl">
                                         <TbUsers />
                                     </div>
                                     <div>
@@ -460,10 +460,10 @@ const MemberList = () => {
                             </Card>
                             <Card
                                 className={SURFACE_CARD_CLASSNAME}
-                                bodyClass="!p-4"
+                                bodyClass="!p-3 sm:!p-4"
                             >
-                                <div className="flex items-center gap-3">
-                                    <div className="bg-primary/10 rounded-xl p-2 text-primary text-3xl">
+                                <div className="flex items-center gap-2.5 sm:gap-3">
+                                    <div className="shrink-0 bg-primary/10 rounded-xl p-2 text-primary text-2xl sm:text-3xl">
                                         <TbUserCheck />
                                     </div>
                                     <div>

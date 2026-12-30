@@ -473,7 +473,7 @@ const CompanyList = () => {
     return (
         <div className="min-h-full">
             {/* Header Section */}
-            <Container className="pb-6 px-4">
+            <Container className="pb-6 px-0 sm:px-4">
                 <div
                     className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
                     data-tour-id="sales-division-page"

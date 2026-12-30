@@ -131,7 +131,7 @@ const PerformanceChart = ({ teamId }: PerformanceChartProps) => {
                     </h4>
                 </div>
                 <div className="flex items-center gap-3">
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
+                    <span className="shrink-0 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         Show by:
                     </span>
                     <Select

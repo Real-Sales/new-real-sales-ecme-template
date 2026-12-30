@@ -407,7 +407,7 @@ const CompanyDetail = () => {
 
     return (
         <div className="min-h-full">
-            <Container className="pb-6 px-4">
+            <Container className="pb-6 px-0 sm:px-4">
                 {/* Back Button */}
                 <div className="mb-6">
                     <Button

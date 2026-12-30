@@ -54,15 +54,15 @@ const FloatCard = ({
                 }
             >
             <GlassPanel flat padding="p-1" className="shadow-sm">
-                <div className="flex items-center gap-3 px-4 py-3">
+                <div className="flex items-center gap-2.5 px-3 py-3 sm:gap-3 sm:px-4">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                         {icon}
                     </div>
                     <div className="min-w-0">
-                        <p className="text-lg font-bold tracking-tight text-gray-900 dark:text-white leading-none">
+                        <p className="text-base sm:text-lg font-bold tracking-tight text-gray-900 dark:text-white leading-tight break-words">
                             {children}
                         </p>
-                        <p className="mt-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
+                        <p className="mt-1 text-[11px] font-medium leading-snug text-gray-500 dark:text-gray-400 sm:truncate">
                             {label}
                         </p>
                     </div>

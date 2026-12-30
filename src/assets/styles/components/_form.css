@@ -16,7 +16,7 @@
   }
   
   .form-label {
-    @apply flex items-center font-semibold;
+    @apply flex flex-wrap items-center gap-x-2 font-semibold;
   
     &.invalid {
       @apply text-error;

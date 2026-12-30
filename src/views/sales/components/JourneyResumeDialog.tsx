@@ -166,7 +166,7 @@ const JourneyResumeDialog = ({
                     </ScrollBar>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4 dark:border-white/10">
-                        <p className="min-w-0 flex-1 text-xs text-gray-500 dark:text-gray-400">
+                        <p className="min-w-0 flex-1 basis-56 text-xs text-gray-500 dark:text-gray-400">
                             Or start a separate conversation. {many ? 'These journeys stay' : 'This journey stays'}{' '}
                             as {many ? 'they are' : 'it is'}.
                         </p>

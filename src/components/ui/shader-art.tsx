@@ -52,11 +52,13 @@ const OVERSCAN = 0.3;
 /** With `scrolls="page"`: the overscan, how far the viewport may drift from the canvas's middle before the
  * canvas is put back under it (both in viewport heights), and how often the broad pools of glow repeat down
  * the page (in viewport heights). */
-const PAGE = { drift: 0.3, overscan: 0.55, pools: 1.5, touch: 0.7 };
+const PAGE = { drift: 0.3, overscan: 0.55, pools: 1.5 };
 /** A phone or tablet scrolls the page on its own thread, ahead of the scripts: a canvas that a script moves
- * back under the viewport on every frame trails the finger and shakes. There the canvas rides the page, as
- * with `scrolls="page"`, and is only put back when the viewport nears its end. */
+ * back under the viewport on every frame trails the finger and shakes. There the canvas is fixed to the
+ * screen instead, which the browser itself holds still. The panes' bends cannot keep up with a finger either,
+ * so they ease away while the page moves (out and back in, per second) and return when it rests (ms). */
 const TOUCH = typeof matchMedia === "function" ? matchMedia("(hover: none) and (pointer: coarse)") : null;
+const SWIPE = { back: 7, out: 16, rest: 140 };
 const large = { across: 0, tall: 0 };
 
 /** The viewport's height with the browser's bars away (100lvh), so the canvas has one size for the whole
@@ -73,7 +75,7 @@ function largeViewport() {
   return large.tall;
 }
 const SMOKE_UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "lift", "drop", "wrap", "amount"];
-const GLASS_UNIFORMS = ["smoke", "size", "seed", "base", "accent", "panes", "shapes", "paneCount"];
+const GLASS_UNIFORMS = ["smoke", "size", "seed", "base", "accent", "panes", "shapes", "paneCount", "bend"];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
 /* The field is drawn in two passes. The smoke is the costly one (twenty noise lookups per pixel) but it is soft
@@ -147,6 +149,7 @@ uniform float seed;
 // shapes: bevel corner radius, bevel, reach, the pane's own corner radius
 uniform vec4 panes[${PANE_LIMIT}], shapes[${PANE_LIMIT}];
 uniform float paneCount;
+uniform float bend; // how much of the bend shows: it eases to 0 while a finger scrolls the page
 vec2 hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
@@ -164,7 +167,7 @@ void main() {
     // but it is cut to the pane's real corners: the sliver between the two takes the full bend
     vec2 own = abs(c) - (panes[i].zw - shapes[i].w);
     if (inside >= shapes[i].y || length(max(own, 0.0)) + min(max(own.x, own.y), 0.0) > shapes[i].w) continue;
-    float e = min(1.0, 1.0 - inside / shapes[i].y);
+    float e = min(1.0, 1.0 - inside / shapes[i].y) * bend;
     vec2 n = k.x > 0.0 && k.y > 0.0 ? normalize(k) : (k.x > k.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
     frag -= n * sign(c) * e * e * (3.0 - 2.0 * e) * shapes[i].z;
     rim = max(rim, e);
@@ -314,6 +317,9 @@ class Field {
   private margin = 0;
   private tall = 0;
   private wide = 0;
+  private swiped = 0;
+  private bend = 1;
+  private eased = 0;
   private placed = "";
   /** With `scrolls="page"`: how far down its track the canvas sits, in CSS px. */
   private down = 0;
@@ -453,16 +459,22 @@ class Field {
     this.frame ||= requestAnimationFrame(this.tick);
   }
 
-  /** True when the canvas rides the page: asked for, or any `scrolls` on a touch screen. */
+  /** True when the canvas rides the page and is only put back when the viewport nears its end. */
   private rides() {
-    return this.live?.scrolls === "page" || (!!this.live?.scrolls && !!TOUCH?.matches);
+    return this.live?.scrolls === "page" && !TOUCH?.matches;
+  }
+
+  /** True on a touch screen with `scrolls`: the canvas is fixed to the screen. */
+  private pinned() {
+    return !!this.live?.scrolls && !!TOUCH?.matches;
   }
 
   /** The page is moving: draw at the screen's own rate until it settles. A touch screen scrolls without the
    * scripts, and the canvas goes with the page, so there the steady pace is enough and the finger keeps the
    * frame time. */
   private follow() {
-    if (TOUCH?.matches && this.live?.scrolls) {
+    if (this.pinned()) {
+      this.swiped = performance.now();
       this.loop();
       return;
     }
@@ -493,9 +505,22 @@ class Field {
       this.tall = 0;
     }
     this.tall = Math.max(this.tall, window.innerHeight, Math.round(largeViewport()));
+    if (this.pinned()) {
+      const placed = `fixed:${this.tall}`;
+      if (placed !== this.placed) {
+        this.placed = placed;
+        this.margin = 0;
+        this.down = 0;
+        // The track contains its paint, which would make it, not the screen, what `fixed` holds on to
+        track.style.contain = "none";
+        Object.assign(canvas.style, { height: `${this.tall}px`, position: "fixed", transform: "none" });
+        this.box = canvas.getBoundingClientRect();
+        this.dirty = true;
+      }
+      return;
+    }
     const onPage = this.rides();
-    const reach = TOUCH?.matches ? PAGE.touch : PAGE.overscan;
-    const margin = Math.round(this.tall * (onPage ? reach : OVERSCAN));
+    const margin = Math.round(this.tall * (onPage ? PAGE.overscan : OVERSCAN));
     const y = Math.round(-track.getBoundingClientRect().top - margin);
     // On the page the canvas stays where it is while the viewport is well inside it: nothing to redraw
     const covered = onPage && this.placed.startsWith(`${this.tall}:`) && Math.abs(y - this.down) < this.tall * PAGE.drift;
@@ -567,7 +592,7 @@ class Field {
     const running = !(live?.paused || motion.matches);
     this.place();
     // Panes that scroll or slide need the bend redrawn in step with them, not at the smoke's own pace
-    const moved = this.readPanes();
+    const moved = this.readPanes() || this.ease(now);
     if (moved) {
       this.active = now;
     }
@@ -585,6 +610,19 @@ class Field {
       this.next(now);
     }
   };
+
+  /** On a touch screen: the bends ease out while the page moves and back when it rests; true while easing. */
+  private ease(now: number) {
+    const goal = this.pinned() && now - this.swiped < SWIPE.rest ? 0 : 1;
+    const step = Math.min((now - (this.eased || now)) / 1000, LIMITS.step);
+    this.eased = now;
+    if (this.bend === goal) {
+      return goal === 0; // held away: keep watching for the page to rest
+    }
+    const next = this.bend + (goal - this.bend) * (1 - Math.exp(-step * (goal ? SWIPE.back : SWIPE.out)));
+    this.bend = Math.abs(goal - next) < 0.01 ? goal : next;
+    return true;
+  }
 
   /** Moves the field on by `step` seconds. */
   private flow(step: number) {
@@ -626,6 +664,7 @@ class Field {
     gl.uniform4fv(at.panes ?? null, this.panes);
     gl.uniform4fv(at.shapes ?? null, this.shapes);
     gl.uniform1f(at.paneCount ?? null, this.paneCount);
+    gl.uniform1f(at.bend ?? null, this.bend);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.style.opacity = "1";
   }
