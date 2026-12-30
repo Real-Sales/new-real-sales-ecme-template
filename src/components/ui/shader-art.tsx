@@ -52,7 +52,26 @@ const OVERSCAN = 0.3;
 /** With `scrolls="page"`: the overscan, how far the viewport may drift from the canvas's middle before the
  * canvas is put back under it (both in viewport heights), and how often the broad pools of glow repeat down
  * the page (in viewport heights). */
-const PAGE = { drift: 0.3, overscan: 0.55, pools: 1.5 };
+const PAGE = { drift: 0.3, overscan: 0.55, pools: 1.5, touch: 0.7 };
+/** A phone or tablet scrolls the page on its own thread, ahead of the scripts: a canvas that a script moves
+ * back under the viewport on every frame trails the finger and shakes. There the canvas rides the page, as
+ * with `scrolls="page"`, and is only put back when the viewport nears its end. */
+const TOUCH = typeof matchMedia === "function" ? matchMedia("(hover: none) and (pointer: coarse)") : null;
+const large = { across: 0, tall: 0 };
+
+/** The viewport's height with the browser's bars away (100lvh), so the canvas has one size for the whole
+ * visit and is not rebuilt when a phone's address bar slides off mid-scroll. */
+function largeViewport() {
+  if (large.across !== window.innerWidth) {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:100lvh;visibility:hidden;pointer-events:none";
+    document.body.append(probe);
+    large.tall = probe.getBoundingClientRect().height;
+    large.across = window.innerWidth;
+    probe.remove();
+  }
+  return large.tall;
+}
 const SMOKE_UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "lift", "drop", "wrap", "amount"];
 const GLASS_UNIFORMS = ["smoke", "size", "seed", "base", "accent", "panes", "shapes", "paneCount"];
 const VERTEX = `attribute vec2 position;
@@ -294,6 +313,7 @@ class Field {
   /** With `scrolls`: the overscan in CSS px, the tallest viewport seen, and where the canvas was last put. */
   private margin = 0;
   private tall = 0;
+  private wide = 0;
   private placed = "";
   /** With `scrolls="page"`: how far down its track the canvas sits, in CSS px. */
   private down = 0;
@@ -433,8 +453,19 @@ class Field {
     this.frame ||= requestAnimationFrame(this.tick);
   }
 
-  /** The page is moving: draw at the screen's own rate until it settles. */
+  /** True when the canvas rides the page: asked for, or any `scrolls` on a touch screen. */
+  private rides() {
+    return this.live?.scrolls === "page" || (!!this.live?.scrolls && !!TOUCH?.matches);
+  }
+
+  /** The page is moving: draw at the screen's own rate until it settles. A touch screen scrolls without the
+   * scripts, and the canvas goes with the page, so there the steady pace is enough and the finger keeps the
+   * frame time. */
   private follow() {
+    if (TOUCH?.matches && this.live?.scrolls) {
+      this.loop();
+      return;
+    }
     this.active = performance.now();
     this.loop();
   }
@@ -457,9 +488,14 @@ class Field {
       return;
     }
     // The tallest viewport so far: a phone's address bar sliding away must not resize the canvas mid-scroll
-    this.tall = Math.max(this.tall, window.innerHeight);
-    const onPage = this.live.scrolls === "page";
-    const margin = Math.round(this.tall * (onPage ? PAGE.overscan : OVERSCAN));
+    if (this.wide !== window.innerWidth) {
+      this.wide = window.innerWidth; // turned on its side: a new viewport, not the address bar
+      this.tall = 0;
+    }
+    this.tall = Math.max(this.tall, window.innerHeight, Math.round(largeViewport()));
+    const onPage = this.rides();
+    const reach = TOUCH?.matches ? PAGE.touch : PAGE.overscan;
+    const margin = Math.round(this.tall * (onPage ? reach : OVERSCAN));
     const y = Math.round(-track.getBoundingClientRect().top - margin);
     // On the page the canvas stays where it is while the viewport is well inside it: nothing to redraw
     const covered = onPage && this.placed.startsWith(`${this.tall}:`) && Math.abs(y - this.down) < this.tall * PAGE.drift;
@@ -607,7 +643,7 @@ class Field {
     // The field is laid out on the viewport; the overscan above and below it is more of the same field
     const perPx = this.box.height ? height / this.box.height : 0;
     const lift = this.margin * perPx;
-    const onPage = live.scrolls === "page" && this.margin > 0;
+    const onPage = this.rides() && this.margin > 0;
     const [across, tall] = [width, height - 2 * lift];
     const { pointer } = this;
     gl.useProgram(program);
