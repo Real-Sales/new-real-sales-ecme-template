@@ -65,23 +65,50 @@ const ProductTour = () => {
     const scale = useTransform(zoom, (z) => startScale + (1 - startScale) * z)
     const glow = useTransform(zoom, (z) => 0.2 + 0.8 * z)
 
-    // Pause when the video scrolls out of view
+    const [muted, setMuted] = useState(false)
+    // Whether the page, not the visitor, is the one pausing; and whether the visitor has stopped it themselves
+    const hold = useRef({ byPage: false, byVisitor: false })
+
+    // Plays by itself once most of the video is on screen and pauses as it leaves, on any screen size (the
+    // share of the frame in view is what counts, not a pixel distance). A visitor who pauses it, or lets it
+    // finish, is left alone: it does not start again behind their back.
     useEffect(() => {
         const frame = frameRef.current
-        if (!frame) return
+        if (!frame || shouldReduceMotion) return
+        const start = () => {
+            const video = videoRef.current
+            if (!video || !video.paused || hold.current.byVisitor) return
+            setStarted(true)
+            video.play().catch(() => {
+                // Browsers refuse sound that nobody asked for: play silently, with a button to turn it on
+                video.muted = true
+                video.play().catch(() => setStarted(false))
+            })
+        }
+        const stop = () => {
+            const video = videoRef.current
+            if (!video || video.paused) return
+            hold.current.byPage = true
+            video.pause()
+        }
         const io = new IntersectionObserver(
             ([entry]) => {
-                if (!entry.isIntersecting) videoRef.current?.pause()
+                if (entry.intersectionRatio >= 0.6) start()
+                else if (entry.intersectionRatio < 0.35) stop()
             },
-            { threshold: 0.1 },
+            { threshold: [0, 0.35, 0.6, 1] },
         )
         io.observe(frame)
         return () => io.disconnect()
-    }, [])
+    }, [shouldReduceMotion])
 
     const handlePlay = () => {
+        const video = videoRef.current
+        if (!video) return
+        hold.current.byVisitor = false
+        video.muted = false
         setStarted(true)
-        videoRef.current?.play().catch(() => setStarted(false))
+        video.play().catch(() => setStarted(false))
     }
 
     return (
@@ -186,8 +213,32 @@ const ProductTour = () => {
                                     poster={POSTER_SRC}
                                     preload="none"
                                     controls={started}
-                                    onEnded={() => setStarted(false)}
+                                    onPlay={() => {
+                                        hold.current.byVisitor = false
+                                    }}
+                                    onPause={(e) => {
+                                        if (!hold.current.byPage && !e.currentTarget.ended) hold.current.byVisitor = true
+                                        hold.current.byPage = false
+                                    }}
+                                    onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+                                    onEnded={() => {
+                                        hold.current.byVisitor = true
+                                        setStarted(false)
+                                    }}
                                 />
+                                {started && muted && (
+                                    <button
+                                        type="button"
+                                        className="absolute left-3 top-3 md:left-5 md:top-5 inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs md:text-sm font-medium text-white"
+                                        style={{ backgroundColor: 'rgba(0,0,0,0.62)', border: '1px solid rgba(255,255,255,0.22)' }}
+                                        onClick={() => {
+                                            if (videoRef.current) videoRef.current.muted = false
+                                        }}
+                                    >
+                                        <TbVolume className="text-base" />
+                                        Tap for sound
+                                    </button>
+                                )}
                                 {!started && (
                                     <button
                                         type="button"

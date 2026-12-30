@@ -7,6 +7,7 @@ import ProductTour from './components/ProductTour'
 import FeatureGrid from './components/FeatureGrid'
 import VideoSection from './components/VideoSection'
 import DashboardSection from './components/DashboardSection'
+import { LaptopClose, LaptopOpen } from './components/LaptopReveal'
 import SocialProof from './components/SocialProof'
 import PricingSection from './components/PricingSection'
 import FAQSection, { landingFaqs } from './components/FAQSection'
@@ -40,6 +41,7 @@ type LandingContentProps = {
 
 /** Everything under the hero, in order. */
 const SECTIONS = [
+    LaptopOpen,
     ProductTour,
     FeatureGrid,
     VideoSection,
@@ -48,6 +50,7 @@ const SECTIONS = [
     SocialProof,
     PricingSection,
     FAQSection,
+    LaptopClose,
     FinalCTA,
     LandingFooter,
 ]
