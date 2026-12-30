@@ -346,16 +346,16 @@ const SessionReport = () => {
             {/* Same aurora backdrop and glass styles as the rest of the app */}
             <AppPremium />
             <Container className="px-4 py-8 md:px-8 md:py-10 max-w-5xl">
-                <div className="flex items-start justify-between gap-4 mb-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
                     <div>
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+                        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                             Performance Report
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                             Session feedback generated from your conversation transcript.
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             size="sm"
                             variant="plain"
@@ -416,7 +416,7 @@ const SessionReport = () => {
                 {state.status === 'ready' && (
                     <div className="flex flex-col gap-6">
                         {typeof overall === 'number' && (
-                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-6">
+                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-4 sm:!p-6">
                                 <div className="flex items-center justify-between flex-wrap gap-4">
                                     <div>
                                         <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -434,7 +434,7 @@ const SessionReport = () => {
                                             </span>
                                         </div>
                                     </div>
-                                    <div className="min-w-[240px] flex-1 max-w-md">
+                                    <div className="min-w-[200px] flex-1 max-w-md">
                                         <div className="h-2 w-full rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
                                             <div
                                                 className={`h-full ${scoreBarColor(
@@ -451,7 +451,7 @@ const SessionReport = () => {
                         )}
 
                         {categoryRows.length > 0 && (
-                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-6">
+                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-4 sm:!p-6">
                                 <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">
                                     Skill Breakdown
                                 </h2>
@@ -495,7 +495,7 @@ const SessionReport = () => {
                         )}
 
                         {hasCoachingContent && coaching && (
-                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-6">
+                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-4 sm:!p-6">
                                 <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">
                                     Coaching Summary
                                 </h2>
@@ -541,7 +541,7 @@ const SessionReport = () => {
                         )}
 
                         {scenarioEval ? (
-                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-6">
+                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-4 sm:!p-6">
                                 <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-3">
                                     Scenario Evaluation
                                 </h2>
@@ -552,7 +552,7 @@ const SessionReport = () => {
                         ) : null}
 
                         {session?.status === 'completed' && nextModeName && (
-                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-6">
+                            <Card className={SURFACE_CARD_CLASSNAME} bodyClass="!p-4 sm:!p-6">
                                 <div className="flex items-center justify-between flex-wrap gap-4">
                                     <div>
                                         <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-1">

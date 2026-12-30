@@ -8,7 +8,7 @@
     @apply bg-white dark:bg-gray-800 shadow-xl absolute top-0 bottom-0 flex flex-col max-h-full pointer-events-auto;
   
     &.vertical {
-      @apply h-full;
+      @apply h-full max-w-[100vw];
     }
   
     &.horizontal {

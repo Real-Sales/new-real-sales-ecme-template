@@ -39,7 +39,8 @@ export type ShaderArtProps = {
 type Colors = Required<NonNullable<ShaderArtProps["colors"]>>;
 type Live = Colors & Omit<ShaderArtProps, "children" | "className" | "colors">;
 type Gl = WebGLRenderingContext;
-type Env = { canvas: HTMLCanvasElement; gl: Gl; lost: (on: boolean) => void };
+/** `screen`: on a touch screen with `scrolls`, the canvas fixed to the screen that shows the glow. */
+type Env = { canvas: HTMLCanvasElement; gl: Gl; lost: (on: boolean) => void; screen: HTMLCanvasElement | null };
 type Scene = NonNullable<ReturnType<typeof finishScene>>;
 const RANGE = { ambient: [0, 1, 0], amount: [0, 1, 1], intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] }; // min, max, default
 /** DPR cap, pull easing (per s), shortest time between two smoke updates (ms), pixel budget (and on a lite
@@ -53,12 +54,13 @@ const OVERSCAN = 0.3;
  * canvas is put back under it (both in viewport heights), and how often the broad pools of glow repeat down
  * the page (in viewport heights). */
 const PAGE = { drift: 0.3, overscan: 0.55, pools: 1.5 };
-/** A phone or tablet scrolls the page on its own thread, ahead of the scripts: a canvas that a script moves
- * back under the viewport on every frame trails the finger and shakes. There the canvas is fixed to the
- * screen instead, which the browser itself holds still. The panes' bends cannot keep up with a finger either,
- * so they ease away while the page moves (out and back in, per second) and return when it rests (ms). */
+/** A phone or tablet scrolls the page on its own thread, ahead of the scripts: whatever a script moves on each
+ * frame trails the finger and shakes. So there are two layers there, neither moved by a script while the finger
+ * does. The glow is copied to a canvas fixed to the screen. The WebGL canvas, clear but for the bent rims of
+ * the glass panes, rides the page like the cards do, so each rim stays on its card; only the soft glow seen
+ * through it is a frame behind. Drift and overscan as in PAGE. */
 const TOUCH = typeof matchMedia === "function" ? matchMedia("(hover: none) and (pointer: coarse)") : null;
-const SWIPE = { back: 7, out: 16, rest: 140 };
+const RIMS = { drift: 0.15, overscan: 0.35 };
 const large = { across: 0, tall: 0 };
 
 /** The viewport's height with the browser's bars away (100lvh), so the canvas has one size for the whole
@@ -75,7 +77,7 @@ function largeViewport() {
   return large.tall;
 }
 const SMOKE_UNIFORMS = ["view", "field", "base", "accent", "ink", "ambient", "lift", "drop", "wrap", "amount"];
-const GLASS_UNIFORMS = ["smoke", "size", "seed", "base", "accent", "panes", "shapes", "paneCount", "bend"];
+const GLASS_UNIFORMS = ["smoke", "size", "seed", "base", "accent", "panes", "shapes", "paneCount", "shift", "rims"];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
 /* The field is drawn in two passes. The smoke is the costly one (twenty noise lookups per pixel) but it is soft
@@ -149,7 +151,8 @@ uniform float seed;
 // shapes: bevel corner radius, bevel, reach, the pane's own corner radius
 uniform vec4 panes[${PANE_LIMIT}], shapes[${PANE_LIMIT}];
 uniform float paneCount;
-uniform float bend; // how much of the bend shows: it eases to 0 while a finger scrolls the page
+uniform float shift; // how far the canvas has slid down from where the smoke was laid out
+uniform float rims; // 1: only the bent rims, the rest clear
 vec2 hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
@@ -167,17 +170,19 @@ void main() {
     // but it is cut to the pane's real corners: the sliver between the two takes the full bend
     vec2 own = abs(c) - (panes[i].zw - shapes[i].w);
     if (inside >= shapes[i].y || length(max(own, 0.0)) + min(max(own.x, own.y), 0.0) > shapes[i].w) continue;
-    float e = min(1.0, 1.0 - inside / shapes[i].y) * bend;
+    float e = min(1.0, 1.0 - inside / shapes[i].y);
     vec2 n = k.x > 0.0 && k.y > 0.0 ? normalize(k) : (k.x > k.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
     frag -= n * sign(c) * e * e * (3.0 - 2.0 * e) * shapes[i].z;
     rim = max(rim, e);
   }
-  vec3 color = texture2D(smoke, frag / size).rgb;
+  vec3 color = texture2D(smoke, (frag - vec2(0.0, shift)) / size).rgb;
   float light = smoothstep(0.35, 0.7, dot(base, vec3(0.2126, 0.7152, 0.0722)));
   // On a light page the glow is too pale for its bend to show a pane's edge, so the rim takes a trace of the
   // accent, like the green edge of a sheet of glass. Lightening it instead hazes the whole card white
   color = mix(color, accent, rim * rim * rim * 0.07 * light);
-  gl_FragColor = vec4(color + hash(gl_FragCoord.xy + fract(seed) * 61.0).x / 170.0, 1.0);
+  color += hash(gl_FragCoord.xy + fract(seed) * 61.0).x / 170.0;
+  float cover = mix(1.0, smoothstep(0.0, 0.15, rim), rims);
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0) * cover, cover);
 }`;
 
 type Pass = { at: Record<string, WebGLUniformLocation | null>; program: WebGLProgram };
@@ -290,6 +295,21 @@ function pixelsFor({ height, width }: { height: number; width: number }) {
   return [width, height].map((side) => Math.max(1, Math.floor(side * fit)));
 }
 
+const fixedPanes = new WeakMap<HTMLElement, boolean>();
+
+/** True for a pane that is fixed to the screen (the nav bar, a dialog) and does not scroll with the page. */
+function onScreenOnly(element: HTMLElement) {
+  let still = fixedPanes.get(element);
+  if (still === undefined) {
+    still = false;
+    for (let at: HTMLElement | null = element; at && !still; at = at.parentElement) {
+      still = getComputedStyle(at).position === "fixed";
+    }
+    fixedPanes.set(element, still);
+  }
+  return still;
+}
+
 /** The field on a canvas: each change asks for a frame, which asks for the next while it runs.
  * Without a scene (lost context, no link) it waits for the context to be restored. */
 class Field {
@@ -317,9 +337,10 @@ class Field {
   private margin = 0;
   private tall = 0;
   private wide = 0;
-  private swiped = 0;
-  private bend = 1;
-  private eased = 0;
+  /** Two layers: how far the canvas is from the smoke's layout (canvas pixels, down), and how many of the
+   * panes, listed first, are fixed to the screen. */
+  private shift = 0;
+  private still = 0;
   private placed = "";
   /** With `scrolls="page"`: how far down its track the canvas sits, in CSS px. */
   private down = 0;
@@ -461,21 +482,20 @@ class Field {
 
   /** True when the canvas rides the page and is only put back when the viewport nears its end. */
   private rides() {
-    return this.live?.scrolls === "page" && !TOUCH?.matches;
+    return this.live?.scrolls === "page" && !this.pinned();
   }
 
-  /** True on a touch screen with `scrolls`: the canvas is fixed to the screen. */
+  /** True on a touch screen with `scrolls`: the glow is fixed to the screen, the rims ride the page. */
   private pinned() {
-    return !!this.live?.scrolls && !!TOUCH?.matches;
+    return !!this.live?.scrolls && !!this.env.screen;
   }
 
   /** The page is moving: draw at the screen's own rate until it settles. A touch screen scrolls without the
    * scripts, and the canvas goes with the page, so there the steady pace is enough and the finger keeps the
    * frame time. */
   private follow() {
-    if (this.pinned()) {
-      this.swiped = performance.now();
-      this.loop();
+    if (this.pinned() && isLite()) {
+      this.loop(); // a weak phone: the rims are glued to the cards anyway, so the steady pace will do
       return;
     }
     this.active = performance.now();
@@ -505,25 +525,14 @@ class Field {
       this.tall = 0;
     }
     this.tall = Math.max(this.tall, window.innerHeight, Math.round(largeViewport()));
-    if (this.pinned()) {
-      const placed = `fixed:${this.tall}`;
-      if (placed !== this.placed) {
-        this.placed = placed;
-        this.margin = 0;
-        this.down = 0;
-        // The track contains its paint, which would make it, not the screen, what `fixed` holds on to
-        track.style.contain = "none";
-        Object.assign(canvas.style, { height: `${this.tall}px`, position: "fixed", transform: "none" });
-        this.box = canvas.getBoundingClientRect();
-        this.dirty = true;
-      }
-      return;
-    }
+    const pinned = this.pinned();
     const onPage = this.rides();
-    const margin = Math.round(this.tall * (onPage ? PAGE.overscan : OVERSCAN));
+    const slack = pinned ? RIMS : PAGE;
+    const margin = Math.round(this.tall * (onPage || pinned ? slack.overscan : OVERSCAN));
     const y = Math.round(-track.getBoundingClientRect().top - margin);
     // On the page the canvas stays where it is while the viewport is well inside it: nothing to redraw
-    const covered = onPage && this.placed.startsWith(`${this.tall}:`) && Math.abs(y - this.down) < this.tall * PAGE.drift;
+    const near = this.placed.startsWith(`${this.tall}:`) && Math.abs(y - this.down) < this.tall * slack.drift;
+    const covered = (onPage || pinned) && near;
     const placed = `${this.tall}:${y}`;
     if (placed === this.placed || covered) {
       return;
@@ -535,6 +544,9 @@ class Field {
     this.dirty ||= onPage;
     canvas.style.height = `${this.tall + 2 * margin}px`;
     canvas.style.transform = `translate3d(0, ${y}px, 0)`;
+    if (this.env.screen) {
+      this.env.screen.style.height = `${this.tall}px`;
+    }
     this.box = canvas.getBoundingClientRect();
   }
 
@@ -549,7 +561,11 @@ class Field {
     this.box = box;
     const [width = 1, height = 1] = pixelsFor(box);
     const [kx, ky] = [width / Math.max(1, box.width), height / Math.max(1, box.height)];
-    const seen: { area: number; pane: number[]; shape: number[] }[] = [];
+    const pinned = this.pinned();
+    const shift = pinned ? (box.top + this.margin) * ky : 0;
+    const slid = Math.abs(shift - this.shift) > 0.02;
+    this.shift = shift;
+    const seen: { area: number; pane: number[]; shape: number[]; still: boolean }[] = [];
     for (const [element, radius] of glassPanes) {
       const r = element.getBoundingClientRect();
       const side = Math.min(r.width, r.height);
@@ -560,15 +576,19 @@ class Field {
       const bevel = paneBevel(side);
       const round = Math.min(Math.max(radius, bevel), side / 2);
       const [x, y] = [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top];
+      const still = pinned && onScreenOnly(element);
       seen.push({
         area: r.width * r.height,
-        pane: [x * kx, height - y * ky, (r.width / 2) * kx, (r.height / 2) * ky],
+        still,
+        pane: [x * kx, height - y * ky - (still ? shift : 0), (r.width / 2) * kx, (r.height / 2) * ky],
         shape: [round * kx, bevel * kx, bevel * PANE_REACH * kx, Math.min(radius, side / 2) * kx],
       });
     }
     seen.sort((a, b) => b.area - a.area);
     seen.length = Math.min(seen.length, PANE_LIMIT);
-    let moved = seen.length !== before;
+    seen.sort((a, b) => Number(b.still) - Number(a.still));
+    this.still = seen.filter(({ still }) => still).length;
+    let moved = seen.length !== before || (slid && seen.length > this.still);
     seen.forEach(({ pane, shape }, i) => {
       for (let j = 0; j < 4; j++) {
         const [at, p, s] = [i * 4 + j, pane[j] ?? 0, shape[j] ?? 0];
@@ -592,8 +612,8 @@ class Field {
     const running = !(live?.paused || motion.matches);
     this.place();
     // Panes that scroll or slide need the bend redrawn in step with them, not at the smoke's own pace
-    const moved = this.readPanes() || this.ease(now);
-    if (moved) {
+    const moved = this.readPanes();
+    if (moved && !(this.pinned() && isLite())) {
       this.active = now;
     }
     const due = this.dirty || (running && now - this.last >= LIMITS.frame);
@@ -610,19 +630,6 @@ class Field {
       this.next(now);
     }
   };
-
-  /** On a touch screen: the bends ease out while the page moves and back when it rests; true while easing. */
-  private ease(now: number) {
-    const goal = this.pinned() && now - this.swiped < SWIPE.rest ? 0 : 1;
-    const step = Math.min((now - (this.eased || now)) / 1000, LIMITS.step);
-    this.eased = now;
-    if (this.bend === goal) {
-      return goal === 0; // held away: keep watching for the page to rest
-    }
-    const next = this.bend + (goal - this.bend) * (1 - Math.exp(-step * (goal ? SWIPE.back : SWIPE.out)));
-    this.bend = Math.abs(goal - next) < 0.01 ? goal : next;
-    return true;
-  }
 
   /** Moves the field on by `step` seconds. */
   private flow(step: number) {
@@ -651,22 +658,49 @@ class Field {
     const resized = scene.grid.width !== across || scene.grid.height !== down;
     gl.bindBuffer(gl.ARRAY_BUFFER, scene.buffer);
     gl.bindTexture(gl.TEXTURE_2D, scene.texture);
-    if (fresh || resized) {
+    const repaint = fresh || resized;
+    if (repaint) {
       this.drawSmoke(live, scene, across, down, resized);
     }
+    const { screen } = this.env;
+    if (!(screen && this.pinned())) {
+      this.drawGlass(scene, { count: this.paneCount, first: 0, rims: 0, shift: 0 });
+      canvas.style.opacity = "1";
+      return;
+    }
+    if (repaint) {
+      // The glow, with the bends of the panes that are fixed to the screen too, copied over in the same frame
+      this.drawGlass(scene, { count: this.still, first: 0, rims: 0, shift: 0 });
+      const edge = Math.round(this.margin * (height / Math.max(1, this.box.height)));
+      const view = Math.max(1, height - 2 * edge);
+      if (screen.width !== width || screen.height !== view) {
+        Object.assign(screen, { height: view, width });
+      }
+      screen.getContext("2d", { alpha: false })?.drawImage(canvas, 0, edge, width, view, 0, 0, width, view);
+      screen.style.opacity = "1";
+    }
+    this.drawGlass(scene, { count: this.paneCount - this.still, first: this.still, rims: 1, shift: this.shift });
+    canvas.style.opacity = "1";
+  }
+
+  /** The smoke on the canvas, bent under `count` panes from the `first`; with `rims`, only the bent parts. */
+  private drawGlass(scene: Scene, { count, first, rims, shift }: Record<"count" | "first" | "rims" | "shift", number>) {
+    const { canvas, gl } = this.env;
     const { at, program } = scene.glass;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
+    gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(program);
     gl.uniform1i(at.smoke ?? null, 0);
-    gl.uniform2f(at.size ?? null, width, height);
+    gl.uniform2f(at.size ?? null, canvas.width, canvas.height);
     gl.uniform1f(at.seed ?? null, this.time);
-    gl.uniform4fv(at.panes ?? null, this.panes);
-    gl.uniform4fv(at.shapes ?? null, this.shapes);
-    gl.uniform1f(at.paneCount ?? null, this.paneCount);
-    gl.uniform1f(at.bend ?? null, this.bend);
+    if (count > 0) {
+      gl.uniform4fv(at.panes ?? null, this.panes.subarray(first * 4));
+      gl.uniform4fv(at.shapes ?? null, this.shapes.subarray(first * 4));
+    }
+    gl.uniform1f(at.paneCount ?? null, count);
+    gl.uniform1f(at.rims ?? null, rims);
+    gl.uniform1f(at.shift ?? null, shift);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    canvas.style.opacity = "1";
   }
 
   /** The smoke, into its texture. */
@@ -716,6 +750,7 @@ export function ShaderArt({
   children,
 }: ShaderArtProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const screenRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<Field | null>(null);
   const [fallback, setFallback] = useState(false);
   const base = colors?.base ?? "var(--background)";
@@ -724,8 +759,9 @@ export function ShaderArt({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext("webgl", { alpha: false, antialias: false, depth: false });
-    const env = canvas && gl ? { canvas, gl, lost: setFallback } : null;
+    const screen = screenRef.current;
+    const gl = canvas?.getContext("webgl", { alpha: !!screen, antialias: false, depth: false });
+    const env = canvas && gl ? { canvas, gl, lost: setFallback, screen } : null;
     if (gl && isSoftwareGl(gl)) {
       setLite();
     }
@@ -752,6 +788,16 @@ export function ShaderArt({
         <div className={className} data-renderer={fallback ? "css" : "webgl"} data-slot="shader-art" style={root}>
           {children}
         </div>
+        {TOUCH?.matches ? (
+          <canvas
+            aria-hidden="true"
+            className="pointer-events-none fixed top-0 left-0 -z-10 w-full"
+            data-slot="shader-art-screen"
+            hidden={fallback}
+            ref={screenRef}
+            style={{ height: "100lvh", ...FADE_IN }}
+          />
+        ) : null}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10"
