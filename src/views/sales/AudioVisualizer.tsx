@@ -1,11 +1,12 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import AppPremium from '@/components/layouts/PostLoginLayout/components/AppPremium';
-import SignalOrb from '@/components/reactbits/SignalOrb';
+import SignalOrb from '@/components/reactbits/SignalOrb';
+
 import { voiceColorFor } from '@/utils/personaVoice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
-import { HiStop, HiPaperAirplane, HiPaperClip, HiLightBulb, HiChevronLeft, HiChevronRight } from 'react-icons/hi2';
+import { HiStop, HiPaperAirplane, HiPaperClip, HiLightBulb, HiChevronLeft, HiChevronRight, HiChatBubbleLeftRight, HiChevronDown } from 'react-icons/hi2';
 import '@/liveAudio/GdmLiveAudio';
 import { getRangeVolumeFromAnalyser } from '@/liveAudio/utils/frequencyRange';
 import { readVoice, SILENT, type VoiceSignal } from '@/liveAudio/utils/voiceSignal';
@@ -19,6 +20,7 @@ import type { AudioVizSessionState } from '@/utils/audioVizSessionState';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import Loading from '@/components/shared/Loading';
 import ScrollBar from '@/components/ui/ScrollBar';
+import useResponsive from '@/utils/hooks/useResponsive';
 import { toast, Notification, Tooltip } from '@/components/ui';
 import { useAppSelector, useAppDispatch } from '@/store/hook';
 import { invalidateSalesRepDashboard } from '@/views/sales/ScenarioList/store/scenarioLibrarySlice';
@@ -202,7 +204,7 @@ const CircularAvatarVisualizer = ({
             <div
               key={`bg-ripple-${i}`}
               className="animate-orb-ripple absolute w-[218px] h-[218px] rounded-full border"
-              style={{ borderColor: `rgba(${ORB.rgb},0.55)`, animationDelay: `${i * 2}s` }}
+              style={{ borderColor: `rgba(${ORB.rgb},0.4)`, animationDelay: `${i * 2}s` }}
             />
           ))}
         </div>
@@ -425,7 +427,11 @@ export default function InteractiveVisualizerSession() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
+  // Phones: the orb gets the whole screen and the chat opens over it as a sheet, so it starts closed
+  const isPhone = useResponsive().smaller.md;
+  const [isChatPanelOpen, setIsChatPanelOpen] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
+  );
   const [tokenReady, setTokenReady] = useState(false);
   const [hasBackendHistory, setHasBackendHistory] = useState(false);
   const personaMode = useMemo(() => {
@@ -866,7 +872,7 @@ export default function InteractiveVisualizerSession() {
   }
 
   return (
-    <div className="app-premium app-glass-scope isolate flex h-screen w-screen flex-col bg-white dark:bg-[#050505] overflow-hidden fixed inset-0">
+    <div className="app-premium app-glass-scope isolate flex h-dvh w-screen flex-col bg-white dark:bg-[#050505] overflow-hidden fixed inset-0">
       {/* Same aurora backdrop and glass styles as the rest of the app */}
       <AppPremium />
       <div className="pointer-events-none absolute overflow-hidden w-px h-px opacity-0 -z-10" aria-hidden>
@@ -881,7 +887,7 @@ export default function InteractiveVisualizerSession() {
         <div
           className="grid h-full min-h-0 min-w-0 overflow-hidden"
           style={{
-            gridTemplateColumns: isChatPanelOpen
+            gridTemplateColumns: isChatPanelOpen && !isPhone
               ? `minmax(0,${CHAT_PANEL_VIS_FR}fr) minmax(0,${CHAT_PANEL_SIDE_FR}fr)`
               : 'minmax(0,1fr) minmax(0,0fr)',
             transition: `grid-template-columns 300ms cubic-bezier(0.4, 0, 0.2, 1) ${isChatPanelOpen ? '200ms' : '0ms'}`,
@@ -889,6 +895,21 @@ export default function InteractiveVisualizerSession() {
         >
         {/* LEFT: Enhanced Liquid Glass Visualizer */}
         <div className="relative z-10 min-h-0 min-w-0 overflow-visible border-r border-gray-200/90 dark:border-gray-700">
+        {isPhone ? (
+          <button
+            type="button"
+            onClick={() => setIsChatPanelOpen(true)}
+            className="absolute right-4 top-4 z-[120] flex h-9 items-center gap-1.5 rounded-full border border-gray-300 bg-white/90 px-3 text-xs font-semibold text-gray-700 shadow-md backdrop-blur-sm dark:border-gray-600 dark:bg-gray-800/95 dark:text-gray-100"
+            aria-expanded={isChatPanelOpen}
+            aria-label="Open chat"
+          >
+            <HiChatBubbleLeftRight className="h-4 w-4 shrink-0" />
+            Chat
+            {messages.length > 0 && (
+              <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-bold text-primary">{messages.length}</span>
+            )}
+          </button>
+        ) : (
         <button
           type="button"
           onClick={() => setIsChatPanelOpen((open) => !open)}
@@ -906,6 +927,7 @@ export default function InteractiveVisualizerSession() {
             <HiChevronLeft className="h-3 w-3 shrink-0" />
           )}
         </button>
+        )}
 
         <CircularAvatarVisualizer 
           analyzer={orbAnalyzer}
@@ -966,7 +988,7 @@ export default function InteractiveVisualizerSession() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => finishSession()}
-              className="absolute top-6 left-6 z-[110] px-3.5 py-1.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs font-medium hover:bg-red-500/20 backdrop-blur-md shadow-md"
+              className="absolute top-4 left-4 md:top-6 md:left-6 z-[110] px-3.5 py-2 md:py-1.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs font-medium hover:bg-red-500/20 backdrop-blur-md shadow-md"
             >
               End Session
             </motion.button>
@@ -981,7 +1003,7 @@ export default function InteractiveVisualizerSession() {
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0, transition: { delay: 0.3, duration: 0.4, ease: [0.25, 0.1, 0.25, 1] } }}
               exit={{ opacity: 0, y: 24, transition: { delay: 0, duration: 0.2, ease: "easeIn" } }}
-              className="absolute bottom-8 left-1/2 -translate-x-1/2 z-[110] w-[min(720px,calc(100%-3rem))] flex items-center gap-2 bg-white/90 dark:bg-gray-800/85 border border-gray-200 dark:border-gray-700/60 rounded-full px-4 py-2 backdrop-blur-xl shadow-lg shadow-black/10 dark:shadow-black/40"
+              className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] md:bottom-8 left-1/2 -translate-x-1/2 z-[110] w-[min(720px,calc(100%-1.5rem))] md:w-[min(720px,calc(100%-3rem))] flex items-center gap-2 bg-white/90 dark:bg-gray-800/85 border border-gray-200 dark:border-gray-700/60 rounded-full px-4 py-2 backdrop-blur-xl shadow-lg shadow-black/10 dark:shadow-black/40"
             >
               <button className="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white flex-shrink-0"><HiPaperClip className="w-5 h-5" /></button>
               <input
@@ -1022,8 +1044,19 @@ export default function InteractiveVisualizerSession() {
           )}
         </AnimatePresence>
 
-        {/* Top Right: Glassmorphism Timer Pill */}
-        <div className="absolute top-6 right-12 z-[100] pointer-events-none">
+        {/* Phones: the chat sheet starts closed, so the start button lives on the stage */}
+        {isPhone && !isChatPanelOpen && !sessionStarted && (
+          <button
+            type="button"
+            onClick={handleStartSession}
+            className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[110] w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-gradient-to-r from-primary to-primary-deep py-3.5 text-sm font-semibold text-white shadow-lg shadow-primary/25"
+          >
+            {hasBackendHistory ? 'Continue Session' : 'Start Session'}
+          </button>
+        )}
+
+        {/* Top Right: Glassmorphism Timer Pill (centred on phones, between End Session and Chat) */}
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 md:top-6 md:left-auto md:right-12 md:translate-x-0 z-[100] pointer-events-none">
           <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-black/5 backdrop-blur-xl border border-white/40 shadow-[0_4px_12px_rgba(0,0,0,0.05)] dark:bg-gray-800 dark:border-gray-600 dark:shadow-[0_4px_18px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-gray-500/40">
             <div className={`w-2 h-2 rounded-full ${sessionStarted ? 'bg-red-400 animate-pulse' : 'bg-gray-400 dark:bg-gray-400'}`} />
             <span className="text-[13px] font-bold text-gray-800 dark:text-gray-100 font-mono tracking-widest pt-px">
@@ -1037,7 +1070,9 @@ export default function InteractiveVisualizerSession() {
       {/* RIGHT: Chat Interface */}
       <div
         className={
-          isChatPanelOpen
+          isPhone
+            ? `fixed inset-0 z-[130] flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#ffffff] dark:bg-[#0b0c0d] transition-transform duration-300 ease-out ${isChatPanelOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`
+            : isChatPanelOpen
             ? 'relative z-0 flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-gray-200 bg-white/30 backdrop-blur-xl dark:border-gray-700 dark:bg-gray-900'
             : 'pointer-events-none relative z-0 flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-transparent bg-white/30 dark:border-transparent dark:bg-gray-900'
         }
@@ -1054,8 +1089,13 @@ export default function InteractiveVisualizerSession() {
             )}
             <div className="flex-1 min-w-0">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white truncate">{userName}</h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400">{personaMode} · {userRole}</p>
+              <p className="text-xs text-gray-600 dark:text-gray-400 truncate">{personaMode} · {userRole}</p>
             </div>
+            {isPhone && (
+              <span className="flex-shrink-0 rounded-full bg-black/5 px-2.5 py-1 font-mono text-xs font-bold text-gray-800 dark:bg-white/10 dark:text-gray-100">
+                {formatTime(timeLeft)}
+              </span>
+            )}
             <AnimatePresence>
               {sessionStarted && (
                 <motion.button
@@ -1068,6 +1108,16 @@ export default function InteractiveVisualizerSession() {
                 </motion.button>
               )}
             </AnimatePresence>
+            {isPhone && (
+              <button
+                type="button"
+                onClick={() => setIsChatPanelOpen(false)}
+                aria-label="Close chat"
+                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-100"
+              >
+                <HiChevronDown className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 

@@ -16,10 +16,10 @@ const AICoachPanel = ({
     const modeKey = (data.weakest?.key as ConversationMode) ?? 'closing'
 
     return (
-        <section className="px-4 py-16 md:py-20">
+        <section className="px-0 py-12 sm:px-4 sm:py-16 md:py-20">
             <div className="max-w-7xl mx-auto">
                 <Reveal>
-                    <div className="relative overflow-hidden rounded-[2rem] app-liquid px-6 py-10 sm:px-10 sm:py-12">
+                    <div className="relative overflow-hidden rounded-[2rem] app-liquid px-4 py-10 sm:px-10 sm:py-12">
                         <div
                             className="app-glow animate-app-breathe pointer-events-none absolute -left-16 top-1/2 h-72 w-72 [--glow:color-mix(in_oklab,var(--color-primary)_20%,transparent)]"
                             style={{ '--o1': 0.4, '--o2': 0.7, '--base': 'translateY(-50%)', '--duration': '8s' } as React.CSSProperties}

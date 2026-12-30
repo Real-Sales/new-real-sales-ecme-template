@@ -86,7 +86,7 @@ const Hero = ({ data }: { data: OverviewData }) => {
 
     return (
         <section
-            className="relative isolate overflow-hidden rounded-[2rem] mx-4 mt-4 border border-slate-900/[0.07] dark:border-white/[0.08] dark:shadow-[0_20px_60px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] duration-500 hover:border-primary/30 dark:hover:shadow-[0_0_60px_rgba(12,175,96,0.1),0_30px_70px_rgba(0,0,0,0.55)]"
+            className="relative isolate overflow-hidden rounded-[2rem] mx-0 mt-2 sm:mx-4 sm:mt-4 border border-slate-900/[0.07] dark:border-white/[0.08] dark:shadow-[0_20px_60px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] duration-500 hover:border-primary/30 dark:hover:shadow-[0_0_60px_rgba(12,175,96,0.1),0_30px_70px_rgba(0,0,0,0.55)]"
         >
             {/* Same glass card as the landing page's closing card. Dark: near-clear tint (the default read as
                 milky on a card this large). Light: the landing's white glass tint. */}
@@ -137,7 +137,7 @@ const Hero = ({ data }: { data: OverviewData }) => {
                 <div className="absolute inset-0 opacity-[0.03] mix-blend-overlay [background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2764%27 height=%2764%27%3E%3Cfilter id=%27n%27%3E%3CfeTurbulence type=%27fractalNoise%27 baseFrequency=%270.9%27 numOctaves=%272%27/%3E%3C/filter%3E%3Crect width=%2764%27 height=%2764%27 filter=%27url(%23n)%27/%3E%3C/svg%3E&quot;)]" />
             </div>
 
-            <div className="relative px-6 py-14 sm:px-10 md:py-20">
+            <div className="relative px-5 py-10 sm:px-10 sm:py-14 md:py-20">
                 <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
                     <div>
                         <div className="mb-5 flex items-center gap-3">

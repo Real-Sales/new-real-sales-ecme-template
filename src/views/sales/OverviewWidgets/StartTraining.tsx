@@ -11,7 +11,7 @@ const StartTraining = ({
     onSelectMode: (mode?: ConversationMode) => void
 }) => {
     return (
-        <section className="px-4 py-16 md:py-20">
+        <section className="px-0 py-12 sm:px-4 sm:py-16 md:py-20">
             <div className="max-w-7xl mx-auto">
                 <Reveal className="mb-10">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

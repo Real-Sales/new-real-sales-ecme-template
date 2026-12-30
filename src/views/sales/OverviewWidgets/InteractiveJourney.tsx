@@ -101,7 +101,7 @@ const InteractiveJourney = () => {
     const [activeStep, setActiveStep] = useState<number | null>(null)
 
     return (
-        <section className="px-4 py-16 md:py-20">
+        <section className="px-0 py-12 sm:px-4 sm:py-16 md:py-20">
             <div className="max-w-7xl mx-auto">
                 <Reveal className="mb-12">
                     <SectionHeading
